@@ -13,6 +13,23 @@
 ### Performance
 
 - **Scoring** — the product of the term, term-boost and field-boost weights is computed once per posting list instead of once per posting. Scores, ordering and results are unchanged.
+- **String queries** — `search`, `searchPage`, `autoSuggest` and `matchIds` on a string query run on a new flat engine (`src/flatSearch.ts`): per-posting-list BM25 loops, an `AND` pre-gate, top-k selection before results are built. Results, scores (bit for bit) and ordering are unchanged, except for the fixes listed below. Combination queries (`{ queries: [...] }`) keep the existing engine.
+  - Indexes of up to 131,072 documents share one lazily allocated scratch per process: 8 bytes per document, plus up to 512 KB after a `matchIds` with many hits, and match buffers trimmed back after very large queries. Larger indexes use per-query buffers.
+- **Build memory** — `fromDocuments` and the incremental builder release their per-document scratch before packing; peak memory during the build is lower.
+- **Stored fields** — rows with several stored fields are kept column by column when their keys allow it, falling back to per-row objects otherwise. The MSv5 wire format is unchanged and saved bytes are identical.
+
+### Fixed
+
+- **Parity with MiniSearch**:
+  - A `boostDocument` of `false`, `0` or `''` means no boost on every path; `matchIds` and some `AND` / `AND_NOT` queries used to throw.
+  - Duplicate names in `fields` give the same scores as MiniSearch.
+  - A document whose `add()` throws partway leaves the same partial state as in MiniSearch.
+  - With a stored field named `__proto__`, `fromDocuments` behaves like MiniSearch: the key is assigned, not kept as an own property. JSON and binary snapshots are unchanged: such a key still becomes an own property and never replaces a prototype.
+- **Stored field named `score`** — `search` with `limit` and `searchPage` are now slices of the unbounded search; they used to rank by the BM25 score while the unbounded search ranked by the stored value.
+
+### Changed
+
+- **`fromJSON`** rejects a snapshot whose `storedFields` row is neither an object nor `null`. Such a snapshot used to load, but its binary save could not be loaded back.
 
 ## v1.13.0 — `@yoch/frozenminisearch`
 

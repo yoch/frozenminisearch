@@ -125,7 +125,7 @@ export function buildFrozenAssembleParamsFromMiniSearchSnapshot<T>(
   }
   const opts = resolveFrozenOptions({ ...options, fields })
 
-  const fieldCount = opts.fields.length
+  const fieldCount = new Set(opts.fields).size
   const documentCount = assertNonNegativeInteger(
     snapshot.documentCount,
     'documentCount',

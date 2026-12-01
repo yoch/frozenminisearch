@@ -60,14 +60,20 @@ for (const [subpath, conditions] of Object.entries(packageExports)) {
   }
 }
 
-// Resolvers take the first matching condition, and import/require/default all match.
-if (Object.keys(packageExports['.'])[0] !== 'aot') {
-  console.error('verify-npm-pack: "aot" must be the first condition of the "." export')
+// Resolvers take the first matching condition; "aot" is scoped under "bun" so Node
+// (even with --conditions=aot) never resolves the TypeScript AOT entry.
+if (Object.keys(packageExports['.'])[0] !== 'bun') {
+  console.error('verify-npm-pack: "bun" must be the first condition of the "." export')
+  process.exit(1)
+}
+const bunExport = packageExports['.'].bun
+if (typeof bunExport !== 'object' || bunExport === null || Object.keys(bunExport)[0] !== 'aot') {
+  console.error('verify-npm-pack: "aot" must be the first condition inside "." -> "bun"')
   process.exit(1)
 }
 
 // "aot" holds its own require/default pair: require must keep the class-shaped entry.
-const aot = packageExports['.'].aot
+const aot = bunExport.aot
 if (typeof aot !== 'object' || Object.keys(aot).join() !== 'require,default' ||
     aot.require !== './dist/aot/index.require.cjs') {
   console.error('verify-npm-pack: "aot" must be { "require": "./dist/aot/index.require.cjs", "default": <typed source> }')

@@ -7,9 +7,14 @@
   "type": "module",
   "exports": {
     ".": {
-      "aot": {
-        "require": "./dist/aot/index.require.cjs",
-        "default": "./dist/aot/index.aot.ts"
+      "bun": {
+        "aot": {
+          "require": "./dist/aot/index.require.cjs",
+          "default": "./dist/aot/index.aot.ts"
+        },
+        "require": "./dist/cjs/index.require.cjs",
+        "import": "./dist/es/index.js",
+        "default": "./dist/es/index.js"
       },
       "types": "./dist/es/index.d.ts",
       "require": "./dist/cjs/index.require.cjs",

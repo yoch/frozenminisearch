@@ -251,7 +251,7 @@ export default class FrozenMiniSearchCore<T = any> {
       avgFieldLength: this._avgFieldLength,
       fieldIds: this._fieldIds,
       getFieldLength: (docId, fieldId) =>
-        fieldLengthMatrix[docId * fieldCount + fieldId] | 0,
+        fieldLengthMatrix[docId * fieldCount + fieldId] >>> 0,
       getExternalId: this._getExternalId,
       getStoredFields: this._hasStoredFields
         ? (docId) => readStoredFields(this._storedFields, docId)
@@ -470,16 +470,7 @@ export default class FrozenMiniSearchCore<T = any> {
     if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) {
       throw new Error('FrozenMiniSearch: offset must be a non-negative integer')
     }
-    const options = { ...this._options.searchOptions, ...searchOptions }
     const matchInfo = searchOptions.matchInfo !== false
-    if (query === WILDCARD_QUERY && !options.boostDocument) {
-      return this._searchWildcardPage(
-        offset,
-        limit ?? Infinity,
-        options.filter,
-        matchInfo,
-      )
-    }
     if (typeof query === 'string') {
       return flatSearchPage(
         this._flatSearchContext,
@@ -487,6 +478,15 @@ export default class FrozenMiniSearchCore<T = any> {
         searchOptions,
         offset,
         limit,
+        matchInfo,
+      )
+    }
+    const options = { ...this._options.searchOptions, ...searchOptions }
+    if (query === WILDCARD_QUERY && !options.boostDocument) {
+      return this._searchWildcardPage(
+        offset,
+        limit ?? Infinity,
+        options.filter,
         matchInfo,
       )
     }

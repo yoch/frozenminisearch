@@ -63,9 +63,8 @@ export class FrozenIndexBuilder<T> {
   constructor(options: Options<T>, hints?: FrozenIndexBuilderHints) {
     this._options = resolveIndexingOptions(options)
     this._fieldIds = buildFieldIds(this._options.fields)
-    this._fieldCount = this._options.fields.length
-    this._hasDuplicateFields =
-      Object.keys(this._fieldIds).length < this._options.fields.length
+    this._fieldCount = Object.keys(this._fieldIds).length
+    this._hasDuplicateFields = this._fieldCount < this._options.fields.length
     this._termIndex = new Map()
     this._terms = []
     const estimatedDocs = hints?.estimatedDocumentCount ?? 0

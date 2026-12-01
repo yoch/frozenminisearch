@@ -94,3 +94,8 @@ Env overrides: `BENCH_HEAP_TRIALS`, `BENCH_HEAP_SCENARIOS`, `BENCH_HEAP_PATHS`, 
 Committed reference: `benchmarks/baselines/reference.json` (search protocol **v2**, heap protocol **v4**).
 
 Public comparison output: [`benchmarks/VS_REFERENCE.md`](VS_REFERENCE.md) (detailed tables for all scenarios). The root [`README.md`](../README.md) keeps the hero summary table between `<!-- vs-reference:* -->` markers.
+
+To refresh the reference baseline and update the Markdown tables:
+
+1. Run `node --expose-gc benchmarks/framework/cli.mjs record --reference` on a clean tree to refresh `benchmarks/baselines/reference.json`.
+2. Update the tables in [`benchmarks/VS_REFERENCE.md`](VS_REFERENCE.md) and the summary block in [`README.md`](../README.md) from `benchmarks/baselines/reference.json`.

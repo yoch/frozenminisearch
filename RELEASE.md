@@ -11,6 +11,7 @@ HTML; the versioned site is produced from the tagged commit.
 ## Prerequisites
 
 - Node 24 and the pnpm version pinned in `package.json` (`packageManager`).
+- An AOT-capable Bun (`bun build --help` lists `--aot`, e.g. Bun `1.4.6-canary.1` or newer) to generate and verify `dist/aot/index.aot.ts`.
 - An npm account with publish rights on the `@yoch` scope, with two-factor
   authentication enabled.
 - Push access to `master` and to release tags on `origin`.
@@ -34,6 +35,7 @@ short-lived, and a session from an earlier release is usually expired.
    pnpm test
    pnpm build
    pnpm test:runtime
+   REQUIRE_AOT=1 make test-aot
    node scripts/verify-npm-pack.cjs
    pnpm docs:build
    ```

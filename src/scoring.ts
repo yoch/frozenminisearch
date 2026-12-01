@@ -1027,7 +1027,8 @@ export function finalizeSearchResults(
   }
   const matchInfo = params.matchInfo !== false
   let allScoresEqual = true
-  let firstScore: number | undefined
+  let hasFirstScore = false
+  let firstScore = 0
 
   if (filter == null) {
     const results = new Array<SearchResult>(rawResults.size)
@@ -1049,8 +1050,9 @@ export function finalizeSearchResults(
         getStoredFields,
       )
       const effectiveScore = result.score
-      if (firstScore == null) {
+      if (!hasFirstScore) {
         firstScore = effectiveScore
+        hasFirstScore = true
       } else if (allScoresEqual && effectiveScore !== firstScore) {
         allScoresEqual = false
       }
@@ -1084,8 +1086,9 @@ export function finalizeSearchResults(
     )
     if (filter(result)) {
       const effectiveScore = result.score
-      if (firstScore == null) {
+      if (!hasFirstScore) {
         firstScore = effectiveScore
+        hasFirstScore = true
       } else if (allScoresEqual && effectiveScore !== firstScore) {
         allScoresEqual = false
       }

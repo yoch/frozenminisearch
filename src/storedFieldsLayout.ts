@@ -20,6 +20,7 @@ export type StoredFieldsLayout =
 interface MultiLayoutMeta {
   readonly protoSafe: boolean
   readonly hasScore: boolean
+  exposed: boolean
 }
 
 const multiMeta = new WeakMap<StoredFieldsLayout, MultiLayoutMeta>()
@@ -36,7 +37,7 @@ function computeMultiMeta(
     if (!hasScore && Object.hasOwn(row, 'score')) hasScore = true
     if (!protoSafe && hasScore) break
   }
-  return { protoSafe, hasScore }
+  return { protoSafe, hasScore, exposed: false }
 }
 
 function isProtoSafeList(fields: readonly string[]): boolean {
@@ -110,6 +111,7 @@ export function createStoredFieldsLayout(
     multiMeta.set(layout, {
       protoSafe: false,
       hasScore: unique.includes('score'),
+      exposed: false,
     })
     return layout
   }
@@ -132,6 +134,7 @@ export function createStoredFieldsLayout(
   multiMeta.set(layout, {
     protoSafe: true,
     hasScore: unique.includes('score'),
+    exposed: false,
   })
   return layout
 }
@@ -185,7 +188,7 @@ export function storedFieldsMayOverwriteScore(
   if (layout.kind === 'single') return layout.field === 'score'
   if (layout.kind === 'columns') return layout.fields.includes('score')
   const meta = multiMeta.get(layout)
-  return meta === undefined ? true : meta.hasScore
+  return meta === undefined ? true : meta.hasScore || meta.exposed
 }
 
 /** Materialize API/wire row for one document. */
@@ -194,7 +197,14 @@ export function readStoredFields(
   shortId: number,
 ): Record<string, unknown> | undefined {
   if (layout.kind === 'none') return undefined
-  if (layout.kind === 'multi') return layout.rows[shortId]
+  if (layout.kind === 'multi') {
+    const row = layout.rows[shortId]
+    if (row != null) {
+      const meta = multiMeta.get(layout)
+      if (meta !== undefined) meta.exposed = true
+    }
+    return row
+  }
   if (layout.kind === 'single') {
     const value = layout.values[shortId]
     if (value === undefined) return {}
@@ -272,11 +282,6 @@ export function assignStoredFields(
   }
   const row = layout.rows[shortId]
   if (row == null) return
-  const meta = multiMeta.get(layout)
-  if (meta !== undefined && meta.protoSafe) {
-    Object.assign(target, row)
-    return
-  }
   assignStoredRow(target, row)
 }
 
@@ -397,7 +402,7 @@ export function storedFieldsFromRows(
     }
     if (!hasAny) return { kind: 'none' }
     const layout: StoredFieldsLayout = { kind: 'multi', rows }
-    multiMeta.set(layout, { protoSafe, hasScore })
+    multiMeta.set(layout, { protoSafe, hasScore, exposed: false })
     return layout
   }
   const unique = uniqueFieldNames(normalized)
@@ -461,11 +466,9 @@ export function storedFieldsFromRows(
   const colIndex = new Map<string, number>()
   for (let c = 0; c < numCols; c++) colIndex.set(ordered[c], c)
 
-  const columns: unknown[][] = new Array(numCols)
-  for (let c = 0; c < numCols; c++) columns[c] = new Array(rows.length)
-  let missing: Uint8Array | undefined
   let canUseColumns = true
-
+  let populatedCells = 0
+  let missingCount = 0
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
     if (row === null) {
@@ -473,9 +476,7 @@ export function storedFieldsFromRows(
       break
     }
     if (row === undefined) {
-      if (missing === undefined)
-        missing = new Uint8Array((rows.length + 7) >> 3)
-      missing[i >> 3] |= 1 << (i & 7)
+      missingCount++
       continue
     }
     const keys = Object.keys(row)
@@ -489,13 +490,36 @@ export function storedFieldsFromRows(
       lastPos = pos
     }
     if (!canUseColumns) break
-    for (let c = 0; c < numCols; c++) {
-      const f = ordered[c]
-      columns[c][i] = Object.hasOwn(row, f) ? row[f] : undefined
-    }
+    populatedCells += keys.length
+  }
+
+  // Sparse multi-field tables waste pointer slots in dense columns; keep row objects when
+  // 4+ fields are configured and average column occupancy is below 50%.
+  if (
+    canUseColumns &&
+    numCols >= 4 &&
+    rows.length > 0 &&
+    populatedCells * 2 < numCols * rows.length
+  ) {
+    canUseColumns = false
   }
 
   if (canUseColumns) {
+    const columns: unknown[][] = new Array(numCols)
+    for (let c = 0; c < numCols; c++) columns[c] = new Array(rows.length)
+    const missing =
+      missingCount > 0 ? new Uint8Array((rows.length + 7) >> 3) : undefined
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
+      if (row === undefined) {
+        missing![i >> 3] |= 1 << (i & 7)
+        continue
+      }
+      for (let c = 0; c < numCols; c++) {
+        const f = ordered[c]
+        columns[c][i] = Object.hasOwn(row, f) ? row[f] : undefined
+      }
+    }
     const layout: StoredFieldsLayout =
       missing !== undefined
         ? { kind: 'columns', fields: ordered, columns, missing }
@@ -504,6 +528,7 @@ export function storedFieldsFromRows(
     multiMeta.set(layout, {
       protoSafe: safe,
       hasScore: ordered.includes('score'),
+      exposed: false,
     })
     return layout
   }

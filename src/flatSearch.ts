@@ -49,12 +49,13 @@ class FlatScratch {
   posTermCount = new Int32Array(INITIAL_MATCH_CAP)
   posTermMask = new Int32Array(INITIAL_MATCH_CAP)
   posHitHead = new Int32Array(INITIAL_MATCH_CAP)
+  specTouchedPos = new Int32Array(INITIAL_MATCH_CAP)
 
   hitCap = 0
   hitUsed = 0
   hitSpec = new Int32Array(0)
   hitTerm = new Int32Array(0)
-  hitField = new Uint16Array(0)
+  hitField = new Int32Array(0)
   hitNext = new Int32Array(0)
 
   constructor(docCap: number) {
@@ -107,12 +108,13 @@ function releaseScratch(scratch: FlatScratch, isShared: boolean): void {
     scratch.posTermCount = new Int32Array(0)
     scratch.posTermMask = new Int32Array(0)
     scratch.posHitHead = new Int32Array(0)
+    scratch.specTouchedPos = new Int32Array(0)
   }
   if (scratch.hitCap > RETAINED_HIT_CAP) {
     scratch.hitCap = 0
     scratch.hitSpec = new Int32Array(0)
     scratch.hitTerm = new Int32Array(0)
-    scratch.hitField = new Uint16Array(0)
+    scratch.hitField = new Int32Array(0)
     scratch.hitNext = new Int32Array(0)
   }
 }
@@ -150,6 +152,7 @@ function growMatchArrays(s: FlatScratch, minCap: number): void {
   s.posLastSpec = growI32(s.posLastSpec)
   s.posTermCount = growI32(s.posTermCount)
   s.posTermMask = growI32(s.posTermMask)
+  s.specTouchedPos = growI32(s.specTouchedPos)
 }
 
 function ensureHitPool(s: FlatScratch, minCap: number): void {
@@ -163,7 +166,7 @@ function ensureHitPool(s: FlatScratch, minCap: number): void {
   const nextTerm = new Int32Array(cap)
   nextTerm.set(s.hitTerm)
   s.hitTerm = nextTerm
-  const nextField = new Uint16Array(cap)
+  const nextField = new Int32Array(cap)
   nextField.set(s.hitField)
   s.hitField = nextField
   const nextNext = new Int32Array(cap)
@@ -612,6 +615,7 @@ interface FlatScoreResult {
   extraTermSets: Set<number>[] | null
   derivedTerms: DerivedTerm[]
   fields: ActiveFields
+  filter: SearchOptions['filter']
 }
 
 function executeFlatStringQuery(
@@ -640,6 +644,7 @@ function executeFlatStringQuery(
     extraTermSets: null,
     derivedTerms: [],
     fields,
+    filter: options.filter,
   })
 
   if (numSpecs === 0) return emptyRes()
@@ -690,13 +695,14 @@ function executeFlatStringQuery(
       extraTermSets: null,
       derivedTerms: [],
       fields,
+      filter: options.filter,
     }
   }
 
-  // Pre-gate AND queries (works for both boostDocument == null and boostDocument != null
-  // because boostDocument can only drop docs, never add docs absent from postings).
-  // Gate using term indices only (zero cursor.term() string materialization on dead terms).
-  const preGateAnd = op === 'and' && numSpecs >= 2
+  // Pre-gate multi-term AND queries when bm25 is defined (including with boostDocument,
+  // which is assumed pure per PARITY_CONTRACT.md).
+  const preGateAnd = op === 'and' && numSpecs >= 2 && options.bm25 != null
+  const andWithBoost = preGateAnd && boostDocument != null
   const isAndNotMulti = op === 'and_not' && numSpecs >= 2
   let gateGen = 0
   let scoreGen = 0
@@ -816,6 +822,17 @@ function executeFlatStringQuery(
       gateSet,
     )
     if (op === 'and' && derivedTerms.length === specDerivedStart[s]) {
+      if (s > 0 && options.bm25 == null) {
+        for (let d = 0; d < specDerivedStart[1]; d++) {
+          if (
+            termHasPostingInFields(ctx.postings, derivedTerms[d].ti, fields)
+          ) {
+            if ((options.bm25 as unknown as { k: number }).k === undefined) {
+              return emptyRes()
+            }
+          }
+        }
+      }
       return emptyRes()
     }
   }
@@ -823,8 +840,9 @@ function executeFlatStringQuery(
   const scoreSpecsCount = op === 'and_not' ? 1 : numSpecs
   const scoreDerivedEnd = specDerivedStart[scoreSpecsCount]
   if (scoreDerivedEnd === 0) return emptyRes()
+  const postingCheckEnd = op === 'and' ? specDerivedStart[1] : scoreDerivedEnd
   let anyPosting = false
-  for (let d = 0; d < scoreDerivedEnd; d++) {
+  for (let d = 0; d < postingCheckEnd; d++) {
     if (termHasPostingInFields(ctx.postings, derivedTerms[d].ti, fields)) {
       anyPosting = true
       break
@@ -840,19 +858,17 @@ function executeFlatStringQuery(
   // Deduplicate query term indices for quality multiplier (unique queryTerms.length)
   const uniqueTermIdx = new Int32Array(numSpecs)
   const uniqueSpecTerms: string[] = []
+  const seenSpecTerm = new Map<string, number>()
   for (let s = 0; s < numSpecs; s++) {
-    let found = -1
-    for (let j = 0; j < s; j++) {
-      if (specTerms[j] === specTerms[s]) {
-        found = uniqueTermIdx[j]
-        break
-      }
-    }
-    if (found >= 0) {
+    const term = specTerms[s]
+    const found = seenSpecTerm.get(term)
+    if (found !== undefined) {
       uniqueTermIdx[s] = found
     } else {
-      uniqueTermIdx[s] = uniqueSpecTerms.length
-      uniqueSpecTerms.push(specTerms[s])
+      const idx = uniqueSpecTerms.length
+      seenSpecTerm.set(term, idx)
+      uniqueTermIdx[s] = idx
+      uniqueSpecTerms.push(term)
     }
   }
   const uniqueTermCount = uniqueSpecTerms.length
@@ -878,7 +894,6 @@ function executeFlatStringQuery(
   const docToPos = scratch.docToPos
   const docToPosMap = useArrayLookup ? null : new Map<number, number>()
   const isMultiSpec = scoreSpecsCount > 1
-  const andWithBoost = op === 'and' && numSpecs >= 2 && boostDocument != null
   const hasStoredFields = ctx.storedFields.kind !== 'none'
   let allExact = true
   for (let s = 0; s < scoreSpecsCount; s++) {
@@ -931,6 +946,7 @@ function executeFlatStringQuery(
         const posTermCount = scratch.posTermCount
         const posTermMask = scratch.posTermMask
         const posHitHead = scratch.posHitHead
+        const specTouchedPos = scratch.specTouchedPos
         const hitSpec = scratch.hitSpec
         const hitTerm = scratch.hitTerm
         const hitField = scratch.hitField
@@ -1030,6 +1046,7 @@ function executeFlatStringQuery(
                       posTermCount[pos]++
                     }
                   }
+                  specTouchedPos[specTouchedCount++] = pos
                 }
                 if (useBitMatch) matchBits[pos] |= mBit
               } else {
@@ -1048,6 +1065,7 @@ function executeFlatStringQuery(
                   set.add(uTerm)
                   extraTermSets![pos] = set
                 }
+                specTouchedPos[specTouchedCount++] = pos
                 if (useBitMatch) matchBits[pos] = mBit
                 else posHitHead[pos] = -1
               }
@@ -1099,7 +1117,7 @@ function executeFlatStringQuery(
             }
           }
 
-          if (andWithBoost && s > 0) {
+          if (andWithBoost && !isNew) {
             const ls = posLastSpec[pos]
             if (ls !== s - 1 && ls !== s) continue
           }
@@ -1147,7 +1165,7 @@ function executeFlatStringQuery(
                 set.add(uTerm)
                 extraTermSets![pos] = set
               }
-              specTouchedCount++
+              specTouchedPos[specTouchedCount++] = pos
             } else {
               scores[pos] = weighted
             }
@@ -1169,7 +1187,7 @@ function executeFlatStringQuery(
                   posTermCount[pos]++
                 }
               }
-              specTouchedCount++
+              specTouchedPos[specTouchedCount++] = pos
             }
             if (useBitMatch) matchBits[pos] |= mBit
           } else {
@@ -1187,17 +1205,19 @@ function executeFlatStringQuery(
     // Flush this spec's scores into `scores[pos]` (preserves -0 and IEEE-754 order)
     if (isMultiSpec) {
       if (andWithBoost && specTouchedCount === 0) return emptyRes()
-      const scores = scratch.scores
-      const specScores = scratch.specScores
-      const posFirstSpec = scratch.posFirstSpec
-      const posLastSpec = scratch.posLastSpec
-      if (s === 0) {
-        for (let p = 0; p < matchedCount; p++) {
-          scores[p] = specScores[p]
-        }
-      } else {
-        for (let p = 0; p < matchedCount; p++) {
-          if (posLastSpec[p] === s) {
+      if (specTouchedCount > 0) {
+        const scores = scratch.scores
+        const specScores = scratch.specScores
+        const posFirstSpec = scratch.posFirstSpec
+        const specTouchedPos = scratch.specTouchedPos
+        if (s === 0) {
+          for (let i = 0; i < specTouchedCount; i++) {
+            const p = specTouchedPos[i]
+            scores[p] = specScores[p]
+          }
+        } else {
+          for (let i = 0; i < specTouchedCount; i++) {
+            const p = specTouchedPos[i]
             scores[p] =
               posFirstSpec[p] === s ? specScores[p] : scores[p] + specScores[p]
           }
@@ -1206,7 +1226,7 @@ function executeFlatStringQuery(
     }
   }
 
-  // Compact survivors for `andWithBoost`
+  // Drop pre-gated AND candidates eliminated by a falsy boostDocument on a later spec
   if (andWithBoost && matchedCount > 0) {
     const lastSpec = numSpecs - 1
     let write = 0
@@ -1313,6 +1333,7 @@ function executeFlatStringQuery(
     extraTermSets,
     derivedTerms,
     fields,
+    filter: options.filter,
   }
 }
 
@@ -1477,9 +1498,6 @@ export function flatSearch(
 ): SearchResult[] {
   const { scratch, isShared, useArrayLookup } = acquireScratch(ctx.nextId)
   try {
-    const filter = Object.hasOwn(searchOptions, 'filter')
-      ? searchOptions.filter
-      : ctx.queryParams.globalSearchOptions.filter
     const res = executeFlatStringQuery(
       ctx,
       query,
@@ -1488,6 +1506,7 @@ export function flatSearch(
       useArrayLookup,
       matchInfo,
     )
+    const filter = res.filter
     const count = res.matchedCount
     if (count === 0) return []
 
@@ -1550,12 +1569,15 @@ export function flatSearch(
     if (filter == null) {
       if (storedFieldsMayOverwriteScore(ctx.storedFields)) {
         const out = new Array<SearchResult>(count)
-        let firstScore: number | undefined
+        let hasFirstScore = false
+        let firstScore = 0
         let equal = true
         for (let i = 0; i < count; i++) {
           const r = materializeFlatPos(ctx, scratch, res, i, matchInfo)
-          if (firstScore === undefined) firstScore = r.score
-          else if (equal && r.score !== firstScore) equal = false
+          if (!hasFirstScore) {
+            firstScore = r.score
+            hasFirstScore = true
+          } else if (equal && r.score !== firstScore) equal = false
           out[i] = r
         }
         if (!equal && count > 1) out.sort(byScore)
@@ -1572,13 +1594,16 @@ export function flatSearch(
     }
 
     const out: SearchResult[] = []
-    let firstScore: number | undefined
+    let hasFirstScore = false
+    let firstScore = 0
     let equal = true
     for (let i = 0; i < count; i++) {
       const r = materializeFlatPos(ctx, scratch, res, i, matchInfo)
       if (filter(r)) {
-        if (firstScore === undefined) firstScore = r.score
-        else if (equal && r.score !== firstScore) equal = false
+        if (!hasFirstScore) {
+          firstScore = r.score
+          hasFirstScore = true
+        } else if (equal && r.score !== firstScore) equal = false
         out.push(r)
       }
     }
@@ -1599,9 +1624,6 @@ export function flatSearchPage(
 ): SearchPage {
   const { scratch, isShared, useArrayLookup } = acquireScratch(ctx.nextId)
   try {
-    const filter = Object.hasOwn(searchOptions, 'filter')
-      ? searchOptions.filter
-      : ctx.queryParams.globalSearchOptions.filter
     const res = executeFlatStringQuery(
       ctx,
       query,
@@ -1610,6 +1632,7 @@ export function flatSearchPage(
       useArrayLookup,
       matchInfo,
     )
+    const filter = res.filter
     const count = res.matchedCount
     if (count === 0) return { results: [], total: 0 }
 
@@ -1633,12 +1656,15 @@ export function flatSearchPage(
     const end = Math.min(count, offset + (limit ?? count))
     if (storedFieldsMayOverwriteScore(ctx.storedFields)) {
       const results = new Array<SearchResult>(count)
-      let firstScore: number | undefined
+      let hasFirstScore = false
+      let firstScore = 0
       let equal = true
       for (let i = 0; i < count; i++) {
         const r = materializeFlatPos(ctx, scratch, res, i, matchInfo)
-        if (firstScore === undefined) firstScore = r.score
-        else if (equal && r.score !== firstScore) equal = false
+        if (!hasFirstScore) {
+          firstScore = r.score
+          hasFirstScore = true
+        } else if (equal && r.score !== firstScore) equal = false
         results[i] = r
       }
       if (!equal && count > 1) results.sort(byScore)

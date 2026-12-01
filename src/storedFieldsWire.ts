@@ -8,6 +8,7 @@ import {
 import { invalidFrozenIndex, parseSnapshotJson } from './frozenErrors'
 import {
   createStoredFieldsLayout,
+  readStoredFields,
   storedFieldsFromRows,
   type StoredFieldsLayout,
 } from './storedFieldsLayout'
@@ -42,22 +43,14 @@ export function buildStoredFieldsRowsWireSection(
   return writeStoredFieldsSection(nextId, (i) => {
     const row = storedFields[i]
     if (row == null) return undefined
-    const s = JSON.stringify(row)
-    return s === undefined ? 'undefined' : s
+    return JSON.stringify(row)
   })
 }
 
-function hasKeySensitiveToJSON(value: unknown): boolean {
-  if (
-    value === null ||
-    (typeof value !== 'object' &&
-      typeof value !== 'function' &&
-      typeof value !== 'bigint')
-  ) {
-    return false
-  }
-  const toJSON = (value as { toJSON?: unknown }).toJSON
-  return typeof toJSON === 'function' && toJSON !== Date.prototype.toJSON
+function needsKeyedJsonStringify(value: unknown): boolean {
+  if (value === null) return false
+  const t = typeof value
+  return t === 'object' || t === 'function' || t === 'bigint'
 }
 
 /** MSv5 StoredFields section from {@link StoredFieldsLayout} (no intermediate row array). */
@@ -73,17 +66,21 @@ export function buildStoredFieldsWireSection(
   if (layout.kind === 'columns') {
     const { fields, columns, missing } = layout
     const numCols = fields.length
+    const toJsonCol = fields.indexOf('toJSON')
     const keyPrefixes = fields.map((f) => `${JSON.stringify(f)}:`)
     return writeStoredFieldsSection(nextId, (i) => {
       if (missing !== undefined && (missing[i >> 3] & (1 << (i & 7))) !== 0) {
         return undefined
+      }
+      if (toJsonCol >= 0 && typeof columns[toJsonCol][i] === 'function') {
+        return JSON.stringify(readStoredFields(layout, i))
       }
       let json = '{'
       let first = true
       for (let c = 0; c < numCols; c++) {
         const value = columns[c][i]
         if (value === undefined) continue
-        if (hasKeySensitiveToJSON(value)) {
+        if (needsKeyedJsonStringify(value)) {
           const pair = JSON.stringify({ [fields[c]]: value }).slice(1, -1)
           if (pair.length === 0) continue
           json += (first ? '' : ',') + pair
@@ -100,11 +97,15 @@ export function buildStoredFieldsWireSection(
   }
 
   const { field, values } = layout
+  const isToJsonField = field === 'toJSON'
   const prefix = `{"${JSON.stringify(field).slice(1, -1)}":`
   return writeStoredFieldsSection(nextId, (i) => {
     const value = values[i]
     if (value === undefined) return undefined
-    if (hasKeySensitiveToJSON(value)) {
+    if (isToJsonField && typeof value === 'function') {
+      return JSON.stringify({ [field]: value })
+    }
+    if (needsKeyedJsonStringify(value)) {
       return JSON.stringify({ [field]: value })
     }
     const vJson = JSON.stringify(value)
@@ -170,6 +171,25 @@ function assertStoredFieldsHeapConsumed(
  * directly into a columnar layout (`single` or `columns`) without retaining parsed
  * row objects at rest. Falls back to `multi` if any row has keys outside `storeFields`.
  */
+function isSparseStoredFieldsTable(
+  buf: BinaryBytes,
+  storedOff: number,
+  tableEnd: number,
+  nextId: number,
+  sectionEnd: number,
+  numCols: number,
+): boolean {
+  const cursor: StoredFieldsCursor = { rel: 1 }
+  let populated = 0
+  for (let i = 0; i < nextId; i++) {
+    const rel = readU32LE(buf, storedOff + i * 4)
+    if (rel === 0) continue
+    const row = readStoredFieldJsonAt(buf, tableEnd, sectionEnd, rel, cursor)
+    populated += Object.keys(row).length
+  }
+  return populated * 2 < numCols * nextId
+}
+
 function readStoredFieldsColumnar(
   buf: BinaryBytes,
   storedOff: number,
@@ -178,6 +198,23 @@ function readStoredFieldsColumnar(
   sectionEnd: number,
   storeFields: readonly string[],
 ): StoredFieldsLayout {
+  // For 4+ configured fields, scan occupancy across the full table without retaining row
+  // objects so sparse snapshots stay row-backed while dense ones stream directly into columns.
+  if (
+    storeFields.length >= 4 &&
+    nextId > 0 &&
+    isSparseStoredFieldsTable(
+      buf,
+      storedOff,
+      tableEnd,
+      nextId,
+      sectionEnd,
+      storeFields.length,
+    )
+  ) {
+    const rows = readStoredFieldsRowsSection(buf, storedOff, nextId, sectionEnd)
+    return storedFieldsFromRows(rows, storeFields)
+  }
   const layout = createStoredFieldsLayout(storeFields, nextId)
   if (layout.kind === 'none') {
     assertStoredFieldsHeapConsumed(tableEnd, sectionEnd, { rel: 1 })

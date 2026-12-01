@@ -266,8 +266,15 @@ describe('audit regression suite: flatSearch, storedFields, wire validation, and
         expect(actual[i].match).toEqual(expected[i].match)
         expect(actual[i].score).toBeCloseTo(expected[i].score, 12)
       }
-      // Compare index maps independent of term insertion order
-      expect(new Map(frozen.toJSON().index)).toEqual(new Map(ms.toJSON().index))
+      // Unique contiguous fieldIds allow snapshot round-trips while preserving duplicate-field scores
+      expect(frozen.toJSON().fieldIds).toEqual({ title: 0, text: 1 })
+      const relBin = FrozenMiniSearch.loadBinarySync(
+        frozen.saveBinarySync(),
+        opts,
+      )
+      expect(relBin.search('rust').map((r) => r.score)).toEqual(
+        actual.map((r) => r.score),
+      )
     })
   })
 
@@ -1085,6 +1092,370 @@ describe('audit regression suite: flatSearch, storedFields, wire validation, and
       expect(fzLarge.matchIds('common other').length).toBe(100000)
       expect(fzLarge.search('rare').map((r) => r.id)).toEqual([0, 1, 2])
       expect(fzLarge.matchIds('rare')).toEqual([0, 1, 2])
+    })
+
+    it('handles PR #31 review findings: live multi mutation, pure AND boost, long OR, row toJSON, score null, filter spread, sparse columns, wide fields, classic boost, duplicate fields', () => {
+      // 1. Live mutation of exposed multi row cannot bypass __proto__ guard or cached hasScore
+      const msProto = new MiniSearch({
+        fields: ['title'],
+        storeFields: ['label'],
+      })
+      msProto.addAll([
+        { id: 1, title: 'alpha', label: 'a' },
+        { id: 2, title: 'alpha', label: 'b' },
+      ])
+      const fzLive = FrozenMiniSearch.fromJSON(JSON.stringify(msProto), {
+        fields: ['title'],
+      })
+      const exposedRow = fzLive.getStoredFields(1)
+      Object.defineProperty(exposedRow, '__proto__', {
+        value: { polluted: true },
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      })
+      exposedRow.score = 999
+      const liveHits = fzLive.search('alpha', { limit: 1 })
+      expect(liveHits[0].id).toBe(1)
+      expect(Object.getPrototypeOf(liveHits[0])).toBe(Object.prototype)
+      expect(Object.hasOwn(liveHits[0], '__proto__')).toBe(true)
+
+      // 2. Pure boostDocument on pre-gated flat AND matches MiniSearch (including falsy boosts
+      //    on either spec); disjoint AND with bm25: undefined throws like classic
+      const andDocs = [
+        { id: 1, t: 'alpha beta' },
+        { id: 2, t: 'alpha beta' },
+        { id: 3, t: 'alpha beta' },
+        { id: 4, t: 'alpha' },
+      ]
+      const fzAnd = FrozenMiniSearch.fromDocuments(andDocs, { fields: ['t'] })
+      const msAnd = new MiniSearch({ fields: ['t'] })
+      msAnd.addAll(andDocs)
+      const pureBoost = (id, term) => {
+        if (id === 1 && term === 'alpha') return 0
+        if (id === 3 && term === 'beta') return 0
+        return id === 2 ? 2.5 : 1
+      }
+      const flatAndHits = fzAnd.search('alpha beta', {
+        combineWith: 'AND',
+        boostDocument: pureBoost,
+      })
+      const msAndHits = msAnd.search('alpha beta', {
+        combineWith: 'AND',
+        boostDocument: pureBoost,
+      })
+      expect(flatAndHits).toEqual(msAndHits)
+      expect(flatAndHits.map((r) => r.id)).toEqual([2])
+      expect(() =>
+        fzAnd.search('alpha beta', { combineWith: 'AND', bm25: undefined }),
+      ).toThrow()
+
+      // 3. Long OR query with thousands of misses stays fast and exact
+      const fzOne = FrozenMiniSearch.fromDocuments([{ id: 1, t: 'hit' }], {
+        fields: ['t'],
+      })
+      const misses = Array.from({ length: 2000 }, (_, i) => `miss${i}`).join(
+        ' ',
+      )
+      const longHits = fzOne.search(`hit ${misses}`)
+      expect(longHits.map((r) => r.id)).toEqual([1])
+
+      // 4. Columnar wire encoder invokes row-level toJSON and reads nested toJSON getter once
+      const fzRowToJson = FrozenMiniSearch.fromDocuments(
+        [
+          {
+            id: 1,
+            text: 'alpha',
+            title: 'original',
+            toJSON() {
+              return { title: 'serialized' }
+            },
+          },
+        ],
+        { fields: ['text'], storeFields: ['title', 'toJSON'] },
+      )
+      const relRowToJson = FrozenMiniSearch.loadBinarySync(
+        fzRowToJson.saveBinarySync(),
+        { fields: ['text'], storeFields: ['title', 'toJSON'] },
+      )
+      expect(relRowToJson.getStoredFields(1)).toEqual({ title: 'serialized' })
+
+      let getterReads = 0
+      const probe = {}
+      Object.defineProperty(probe, 'toJSON', {
+        get() {
+          getterReads++
+          return (k) => `k=${k}`
+        },
+        enumerable: true,
+      })
+      const fzGetter = FrozenMiniSearch.fromDocuments(
+        [{ id: 1, text: 'alpha', p: probe }],
+        { fields: ['text'], storeFields: ['p'] },
+      )
+      fzGetter.saveBinarySync()
+      expect(getterReads).toBe(1)
+
+      // 5. Stored score: null keeps classic search and searchPage consistent
+      const nullScoreDocs = [
+        { id: 0, t: 'alpha', score: null },
+        { id: 1, t: 'alpha', score: 1 },
+        { id: 2, t: 'alpha', score: 1 },
+      ]
+      const fzNullScore = FrozenMiniSearch.fromDocuments(nullScoreDocs, {
+        fields: ['t'],
+        storeFields: ['score'],
+      })
+      const classicAll = fzNullScore.search(
+        { queries: ['alpha'] },
+        { filter: () => true },
+      )
+      const classicPage = fzNullScore.searchPage(
+        { queries: ['alpha'] },
+        { limit: 1, filter: () => true },
+      )
+      expect(classicPage.results).toEqual(classicAll.slice(0, 1))
+      expect(classicAll[0].id).toBe(1)
+
+      // 6. Flat filter respects spread semantics (ignores non-enumerable, reads getter once)
+      const fzFilt = FrozenMiniSearch.fromDocuments(
+        [
+          { id: 0, t: 'alpha' },
+          { id: 1, t: 'alpha' },
+        ],
+        { fields: ['t'] },
+      )
+      const nonEnumOpts = {}
+      Object.defineProperty(nonEnumOpts, 'filter', {
+        value: () => false,
+        enumerable: false,
+      })
+      expect(fzFilt.search('alpha', nonEnumOpts).map((r) => r.id)).toEqual([
+        0, 1,
+      ])
+      let filterReads = 0
+      const getterOpts = { limit: 1 }
+      Object.defineProperty(getterOpts, 'filter', {
+        get() {
+          const n = filterReads++
+          return (r) => r.id === n
+        },
+        enumerable: true,
+      })
+      expect(fzFilt.searchPage('alpha', getterOpts).results[0].id).toBe(0)
+      expect(filterReads).toBe(1)
+
+      // 8. Wide requested fields list (> 65535) reports exact field name without Uint16 wrap
+      const fzWide = FrozenMiniSearch.fromDocuments(
+        [{ id: 1, f0: 'alpha', f1: 'beta' }],
+        { fields: ['f0', 'f1'] },
+      )
+      const wideFields = new Array(65537).fill('f1')
+      wideFields[65536] = 'f0'
+      const wideHits = fzWide.search('alpha', { fields: wideFields })
+      expect(wideHits[0].match.alpha).toEqual(['f0'])
+
+      // 11. Classic two-phase AND does not invoke boostDocument twice on survivors
+      const twoPhaseDocs = Array.from({ length: 4096 }, (_, i) => ({
+        id: i,
+        t: i === 4095 ? 'alpha beta' : 'alpha',
+      }))
+      const fzTwoPhase = FrozenMiniSearch.fromDocuments(twoPhaseDocs, {
+        fields: ['t'],
+      })
+      let survivorCalls = 0
+      fzTwoPhase.search(
+        { queries: ['alpha beta'], combineWith: 'AND' },
+        {
+          boostDocument: (id) => {
+            if (id === 4095) survivorCalls++
+            return 1
+          },
+        },
+      )
+      expect(survivorCalls).toBe(2)
+
+      // 13. Duplicate indexed fields round-trip cleanly through binary and fromJSON
+      const fzDup = FrozenMiniSearch.fromDocuments(
+        [{ id: 1, t: 'alpha beta' }],
+        { fields: ['t', 't'] },
+      )
+      const relDupBin = FrozenMiniSearch.loadBinarySync(
+        fzDup.saveBinarySync(),
+        { fields: ['t', 't'] },
+      )
+      expect(relDupBin.search('alpha')[0].score).toBe(
+        fzDup.search('alpha')[0].score,
+      )
+      const relDupJson = FrozenMiniSearch.fromJSON(JSON.stringify(fzDup), {
+        fields: ['t', 't'],
+      })
+      expect(relDupJson.search('alpha')[0].score).toBe(
+        fzDup.search('alpha')[0].score,
+      )
+
+      // 2nd review: broad AND with pure boostDocument uses pre-gate (does not invoke boostDocument
+      // on non-intersecting docs), field-restricted bm25: undefined, row toJSON returning undefined,
+      // Proxy + Date.prototype.toJSON, partial processTerm failure, classic AND single-tokenization
+      const broadDocs = Array.from({ length: 4096 }, (_, i) => ({
+        id: i,
+        t: i === 1 ? 'common rare' : 'common',
+      }))
+      const fzBroad = FrozenMiniSearch.fromDocuments(broadDocs, {
+        fields: ['t'],
+      })
+      let broadCalls = 0
+      const broadHits = fzBroad.search('common rare', {
+        combineWith: 'AND',
+        boostDocument: (id) => {
+          broadCalls++
+          return id === 1 ? 2 : 1
+        },
+      })
+      expect(broadHits.map((r) => r.id)).toEqual([1])
+      expect(broadCalls).toBe(2)
+
+      const fzFieldBm25 = FrozenMiniSearch.fromDocuments(
+        [
+          { id: 1, f0: 'alpha', f1: 'other' },
+          { id: 2, f0: 'other', f1: 'beta' },
+        ],
+        { fields: ['f0', 'f1'] },
+      )
+      expect(
+        fzFieldBm25.search('alpha beta', {
+          combineWith: 'AND',
+          fields: ['f1'],
+          bm25: undefined,
+        }),
+      ).toEqual([])
+
+      const fzUndefToJson = FrozenMiniSearch.fromDocuments(
+        [{ id: 1, t: 'alpha', title: 'x', toJSON: () => undefined }],
+        { fields: ['t'], storeFields: ['title', 'toJSON'] },
+      )
+      const relUndefToJson = FrozenMiniSearch.loadBinarySync(
+        fzUndefToJson.saveBinarySync(),
+        { fields: ['t'], storeFields: ['title', 'toJSON'] },
+      )
+      expect(relUndefToJson.getStoredFields(1)).toBeUndefined()
+
+      const throwingProxy = new Proxy(
+        { x: 1 },
+        {
+          getPrototypeOf() {
+            throw new Error('boom')
+          },
+        },
+      )
+      const fzProxy = FrozenMiniSearch.fromDocuments(
+        [{ id: 1, t: 'alpha', p: throwingProxy }],
+        { fields: ['t'], storeFields: ['p'] },
+      )
+      expect(
+        FrozenMiniSearch.loadBinarySync(fzProxy.saveBinarySync(), {
+          fields: ['t'],
+          storeFields: ['p'],
+        }).getStoredFields(1),
+      ).toEqual({ p: { x: 1 } })
+
+      // Throwing tokenizer does not leak previous doc's terms and freeze() succeeds cleanly
+      const bThrowTok = createFrozenIndexBuilder({
+        fields: ['t'],
+        tokenize: (text) => {
+          if (text === 'boom') throw new Error('tok boom')
+          return text.split(' ')
+        },
+      })
+      bThrowTok.add({ id: 0, t: 'alpha' })
+      expect(() => bThrowTok.add({ id: 1, t: 'boom' })).toThrow('tok boom')
+      const fzThrowTok = freezeFrozenIndexBuilder(bThrowTok)
+      expect(fzThrowTok.search('alpha').map((r) => r.id)).toEqual([0])
+
+      // Classic engine reads field lengths >= 2^31 as unsigned 32-bit (>>> 0), matching flat & MiniSearch
+      const flSnap = FrozenMiniSearch.fromDocuments([{ id: 1, t: 'alpha' }], {
+        fields: ['t'],
+      }).toJSON()
+      flSnap.fieldLength['0'] = [0x80000000]
+      flSnap.averageFieldLength = [0x80000000]
+      const fzBigFl = FrozenMiniSearch.fromJSON(JSON.stringify(flSnap), {
+        fields: ['t'],
+      })
+      const flatBigFl = fzBigFl.search('alpha')
+      const classicBigFl = fzBigFl.search({ queries: ['alpha'] })
+      expect(classicBigFl[0].score).toBeCloseTo(flatBigFl[0].score, 12)
+
+      // Classic AND with duplicate branch text invokes tokenizer independently per slot,
+      // and nested AND tokenizes each leaf once
+      let tokCalls = 0
+      const fzClassicTok = FrozenMiniSearch.fromDocuments(
+        [
+          { id: 1, t: 'alpha beta gamma' },
+          { id: 2, t: 'alpha beta' },
+        ],
+        { fields: ['t'] },
+      )
+      let xFlip = 0
+      const dupBranchHits = fzClassicTok.search(
+        { combineWith: 'AND', queries: ['alpha', 'x', 'x'] },
+        {
+          tokenize: (s) => {
+            tokCalls++
+            if (s === 'x') return [xFlip++ === 0 ? 'beta' : 'gamma']
+            return s.split(' ')
+          },
+        },
+      )
+      expect(dupBranchHits.map((r) => r.id)).toEqual([1])
+      expect(tokCalls).toBe(3)
+
+      let nestedTokCalls = 0
+      fzClassicTok.search(
+        {
+          combineWith: 'AND',
+          queries: [
+            'alpha',
+            { combineWith: 'AND', queries: ['beta', 'gamma'] },
+          ],
+        },
+        {
+          tokenize: (s) => {
+            nestedTokCalls++
+            return s.split(' ')
+          },
+        },
+      )
+      expect(nestedTokCalls).toBe(3)
+
+      // Reusing the same nested QueryCombination object under different fields must not alias cache
+      const sharedInner = { queries: ['alpha'] }
+      const fzReuse = FrozenMiniSearch.fromDocuments(
+        [
+          { id: 1, a: 'alpha', b: 'alpha' },
+          { id: 2, a: 'alpha', b: 'other' },
+          { id: 3, a: 'other', b: 'alpha' },
+        ],
+        { fields: ['a', 'b'] },
+      )
+      const reuseHits = fzReuse.search({
+        combineWith: 'AND',
+        queries: [
+          { fields: ['a'], queries: [sharedInner] },
+          { fields: ['b'], queries: [sharedInner] },
+        ],
+      })
+      expect(reuseHits.map((r) => r.id)).toEqual([1])
+
+      // Multi-layout row whose toJSON returns undefined saves and reloads cleanly
+      const fzMultiUndefToJson = FrozenMiniSearch.fromDocuments(
+        [{ id: 1, t: 'alpha', toJSON: () => undefined }],
+        { fields: ['t'], storeFields: ['toJSON', '__proto__'] },
+      )
+      const relMultiUndefToJson = FrozenMiniSearch.loadBinarySync(
+        fzMultiUndefToJson.saveBinarySync(),
+        { fields: ['t'], storeFields: ['toJSON', '__proto__'] },
+      )
+      expect(relMultiUndefToJson.getStoredFields(1)).toBeUndefined()
     })
   })
 })

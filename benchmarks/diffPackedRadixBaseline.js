@@ -2,8 +2,8 @@
  * Compare PackedRadixTree structured-byte captures against the golden reference.
  * Mirrors benchmarks/diffBaseline.js semantics:
  *
- *   pnpm benchmark:packed-radix:diff        → packed-radix-latest.json vs reference (no re-run)
- *   pnpm benchmark:packed-radix:diff:run    → re-run bench → latest.json, then diff
+ *   node benchmarks/diffPackedRadixBaseline.js        → packed-radix-latest.json vs reference (no re-run)
+ *   node benchmarks/diffPackedRadixBaseline.js --run  → re-run bench → latest.json, then diff
  *   --current=... --reference=...           → compare arbitrary captures
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -68,7 +68,7 @@ function main () {
   const currentPath = forceRun ? LATEST : (argValue('--current', argv) ?? LATEST)
 
   if (forceRun) {
-    console.log('Running benchmark:packed-radix → packed-radix-latest.json, then comparing to golden\n')
+    console.log('Running packedRadixTree benchmark → packed-radix-latest.json, then comparing to golden\n')
     execSync(
       'pnpm build-packed-radix-bench && node --expose-gc benchmarks/dist/packedRadixTree.cjs --record',
       { cwd: join(__dirname, '..'), stdio: 'inherit' },
@@ -80,7 +80,7 @@ function main () {
   const reference = loadJson(referencePath)
   const current = loadJson(
     currentPath,
-    'Run: pnpm benchmark:packed-radix:diff:run (measure then compare).',
+    'Run: node benchmarks/diffPackedRadixBaseline.js --run (measure then compare).',
   )
 
   const refMeta = reference.metadata

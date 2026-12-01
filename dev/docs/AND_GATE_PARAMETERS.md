@@ -35,7 +35,7 @@ The selective gate is **always** passed as `allowedDocs` to the next branch. Do 
 
 ## Posting ratio
 
-When the gate exceeds `maxGateSize` but remains **small relative to the posting** of the next branch, gating stays active (`allowedDocs` passed to the branch). Empirical calibration (script `benchmark:gate-posting-ratio`, not CI):
+When the gate exceeds `maxGateSize` but remains **small relative to the posting** of the next branch, gating stays active (`allowedDocs` passed to the branch). Empirical calibration thresholds:
 
 | Parameter | Value | Role |
 |-----------|--------|------|
@@ -84,9 +84,7 @@ The gate after branch 0 is `|branch 0 result|`. **Put the most selective term fi
 
 ## Tuning and validation
 
-- Ratio calibration script: `pnpm benchmark:gate-posting-ratio` (`benchmarks/scripts/calibrate-gate-posting-ratio.mjs`).
-- Optional script: `benchmarks/and-gate-tuning.mjs` (`pnpm benchmark:and-gate-tuning`).
 - Oracle tests: `dev/parity/queryEngine.gate.test.js` (gated vs naive path comparison via `dev/parity/queryEngineHarness.js`).
-- Perf regression suite: `pnpm benchmark:record` then `benchmark:diff` vs `benchmarks/baselines/reference.json` (**warm** measurement).
+- Perf regression suite: `pnpm bench:record` then `pnpm bench:diff` vs `benchmarks/baselines/reference.json` (**warm** measurement).
 
 Do not change defaults without re-running the tuning and, if gains are intentional, updating `reference.json`.

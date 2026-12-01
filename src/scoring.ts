@@ -17,6 +17,7 @@ import type {
 import { isWildcardQuery } from './symbols'
 import {
   assignStoredFields,
+  storedFieldsMayOverwriteScore,
   assignStoredRow,
   type StoredFieldsLayout,
 } from './storedFieldsLayout'
@@ -92,7 +93,7 @@ function bm25FieldConstants(
   return { k, d, k1: k + 1, oneMinusB: 1 - b, bOverAvg: b / avgFieldLength }
 }
 
-function bm25Idf(matchingCount: number, totalCount: number): number {
+export function bm25Idf(matchingCount: number, totalCount: number): number {
   return Math.log(
     1 + (totalCount - matchingCount + 0.5) / (matchingCount + 0.5),
   )
@@ -404,6 +405,7 @@ export function aggregateTerm(
   const { allowedDocs, trackMatch = true } = termOptions ?? {}
 
   for (const field of fieldBoosts.names) {
+    if (!Object.hasOwn(context.fieldIds, field)) continue
     const fieldBoost = fieldBoosts.boosts[field]
     const fieldId = context.fieldIds[field]
     const postingList = fieldTermData.get(fieldId)
@@ -591,7 +593,7 @@ export function finalizeRawSearchResults(
     ...searchOptions,
   }
   const skipSort =
-    isWildcardQuery(query) && searchOptionsWithDefaults.boostDocument == null
+    isWildcardQuery(query) && !searchOptionsWithDefaults.boostDocument
   return finalizeSearchResults({
     rawResults,
     getExternalId,
@@ -649,12 +651,16 @@ function materializeSearchResult(
 }
 
 /** Rank order of the unbounded list: higher score first, then insertion order (stable sort). */
-function ranksBefore(scores: Float64Array, a: number, b: number): boolean {
+export function ranksBefore(
+  scores: Float64Array,
+  a: number,
+  b: number,
+): boolean {
   return scores[a] > scores[b] || (scores[a] === scores[b] && a < b)
 }
 
 /** Indices of the `k` best entries (k < scores.length), in rank order; min-heap on the worst kept. */
-function topRankIndices(scores: Float64Array, k: number): Int32Array {
+export function topRankIndices(scores: Float64Array, k: number): Int32Array {
   const heap = new Int32Array(k)
   let size = 0
   const siftDown = (from: number): void => {
@@ -694,7 +700,7 @@ function topRankIndices(scores: Float64Array, k: number): Int32Array {
 }
 
 /** Rank a small prefix first, then sort the remainder only if the filter needs it. */
-function* rankedCandidateBatches(
+export function* rankedCandidateBatches(
   scores: Float64Array,
   limit: number,
 ): Generator<Int32Array> {
@@ -791,7 +797,10 @@ function finalizeTopSearchResults(
 const PAGE_HEAP_MAX = 256
 
 /** Reuse the bounded-search heap/native-sort crossover for a ranked prefix. */
-function rankResultPrefix(scores: Float64Array, end: number): Int32Array {
+export function rankResultPrefix(
+  scores: Float64Array,
+  end: number,
+): Int32Array {
   if (end < scores.length / 2) return topRankIndices(scores, end)
   const order = new Int32Array(scores.length)
   for (let i = 0; i < order.length; i++) order[i] = i
@@ -833,7 +842,7 @@ function selectRank(
 }
 
 /** Entries ranked `start..end-1`, in rank order; selects the window instead of sorting a deep prefix. */
-function rankResultWindow(
+export function rankResultWindow(
   scores: Float64Array,
   start: number,
   end: number,
@@ -894,6 +903,13 @@ export function finalizeSearchPage(
       if (++entry === end) break
     }
     return { results, total }
+  }
+  if (
+    params.storedFieldsLayout !== undefined &&
+    storedFieldsMayOverwriteScore(params.storedFieldsLayout)
+  ) {
+    const all = finalizeSearchResults({ ...params, limit: undefined })
+    return { results: all.slice(offset, end), total }
   }
   const order = rankResultWindow(collectResultScores(rawResults), offset, end)
   return { results: materializeRankedResults(params, order), total }
@@ -1003,7 +1019,10 @@ export function finalizeSearchResults(
     skipSort,
     limit,
   } = params
-  if (limit !== undefined && limit < rawResults.size) {
+  const mayOverwriteScore =
+    storedFieldsLayout !== undefined &&
+    storedFieldsMayOverwriteScore(storedFieldsLayout)
+  if (limit !== undefined && limit < rawResults.size && !mayOverwriteScore) {
     return finalizeLimitedSearchResults(params, limit)
   }
   const matchInfo = params.matchInfo !== false
@@ -1016,11 +1035,6 @@ export function finalizeSearchResults(
     for (const [docId, { score, terms, match }] of rawResults) {
       const quality = terms.length || 1
       const finalScore = score * quality
-      if (firstScore == null) {
-        firstScore = finalScore
-      } else if (allScoresEqual && finalScore !== firstScore) {
-        allScoresEqual = false
-      }
       const result = newSearchResult(
         getExternalId(docId),
         finalScore,
@@ -1034,13 +1048,21 @@ export function finalizeSearchResults(
         storedFieldsLayout,
         getStoredFields,
       )
+      const effectiveScore = result.score
+      if (firstScore == null) {
+        firstScore = effectiveScore
+      } else if (allScoresEqual && effectiveScore !== firstScore) {
+        allScoresEqual = false
+      }
       results[write++] = result
     }
 
     if (!skipSort && !allScoresEqual && results.length > 1) {
       results.sort(byScore)
     }
-    return results
+    return limit !== undefined && limit < results.length
+      ? results.slice(0, limit)
+      : results
   }
 
   const results: SearchResult[] = []
@@ -1061,9 +1083,10 @@ export function finalizeSearchResults(
       getStoredFields,
     )
     if (filter(result)) {
+      const effectiveScore = result.score
       if (firstScore == null) {
-        firstScore = finalScore
-      } else if (allScoresEqual && finalScore !== firstScore) {
+        firstScore = effectiveScore
+      } else if (allScoresEqual && effectiveScore !== firstScore) {
         allScoresEqual = false
       }
       results.push(result)
@@ -1073,7 +1096,9 @@ export function finalizeSearchResults(
   if (!skipSort && !allScoresEqual && results.length > 1) {
     results.sort(byScore)
   }
-  return results
+  return limit !== undefined && limit < results.length
+    ? results.slice(0, limit)
+    : results
 }
 
 export type QuerySpec = {

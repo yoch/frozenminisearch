@@ -25,7 +25,7 @@ export type NormalizedStringQuery = {
 
 type QuerySpecTermRef = 'exact' | 'prefix' | 'fuzzy'
 
-function maxFuzzyDistance(query: QuerySpec, maxFuzzy: number): number {
+export function maxFuzzyDistance(query: QuerySpec, maxFuzzy: number): number {
   if (!query.fuzzy) return 0
   const fuzzy = query.fuzzy === true ? 0.2 : query.fuzzy
   return fuzzy < 1
@@ -133,6 +133,7 @@ function maxPostingLengthForFieldTermData(
   if (data == null) return 0
   let maxLen = 0
   for (const field of fieldBoosts.names) {
+    if (!Object.hasOwn(fieldIds, field)) continue
     const fieldId = fieldIds[field]
     const postingList = data.get(fieldId)
     if (postingList == null) continue

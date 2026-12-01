@@ -48,7 +48,7 @@ function benchScenarioSearch (mutableSearchIndex, frozenSearchIndex, queries, sc
 
   for (const { label, q, opts, benchBatch } of queries) {
     if (!benchBatch) {
-      throw new Error(`Missing benchBatch for search "${label}" (run benchmark:calibrate-batches)`)
+      throw new Error(`Missing benchBatch for search "${label}" in benchmarks/searchBenchBatches.json`)
     }
     const batchEntry = getSearchBenchBatchEntry(scenarioId, label)
     const iterations = searchIterationsForBatchEntry(batchEntry)

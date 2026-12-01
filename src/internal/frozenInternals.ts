@@ -1,4 +1,6 @@
 import type FrozenMiniSearchCore from '../FrozenMiniSearchCore'
+import type { FrozenIndexBuilder } from '../frozenBuild'
+import type { FieldLengthArray } from '../fieldLengthMatrix'
 import { type FrozenTermIndex } from '../frozenTermIndex'
 import { type FrozenPostingsLayout } from '../frozenPostings'
 import type { OptionsWithDefaults } from '../frozenTypes'
@@ -35,6 +37,54 @@ export function frozenPostings<T>(
   frozen: FrozenMiniSearchCore<T>,
 ): FrozenPostingsLayout {
   return viewOf(frozen)._postings
+}
+
+export function frozenStoredFields<T>(
+  frozen: FrozenMiniSearchCore<T>,
+): StoredFieldsLayout {
+  return viewOf(frozen)._storedFields
+}
+
+export interface FrozenBuilderInternalState {
+  readonly terms: string[]
+  readonly termIndex: Map<string, number>
+  readonly externalIds: unknown[]
+  readonly storedFields: StoredFieldsLayout
+  readonly fieldLengthData: FieldLengthArray
+  readonly avgFieldLength: number[]
+  readonly fieldTermFreqScratch: Map<string, number>
+  readonly rawTokenScratch: Set<string>
+  readonly tokenScratch: string[]
+  readonly seenIds: Set<unknown> | undefined
+}
+
+export function frozenBuilderState<T>(
+  builder: FrozenIndexBuilder<T>,
+): FrozenBuilderInternalState {
+  const b = builder as unknown as {
+    _terms: string[]
+    _termIndex: Map<string, number>
+    _externalIds: unknown[]
+    _storedFields: StoredFieldsLayout
+    _fieldLengthData: FieldLengthArray
+    _avgFieldLength: number[]
+    _fieldTermFreqScratch: Map<string, number>
+    _rawTokenScratch: Set<string>
+    _tokenScratch: string[]
+    _seenIds: Set<unknown> | undefined
+  }
+  return {
+    terms: b._terms,
+    termIndex: b._termIndex,
+    externalIds: b._externalIds,
+    storedFields: b._storedFields,
+    fieldLengthData: b._fieldLengthData,
+    avgFieldLength: b._avgFieldLength,
+    fieldTermFreqScratch: b._fieldTermFreqScratch,
+    rawTokenScratch: b._rawTokenScratch,
+    tokenScratch: b._tokenScratch,
+    seenIds: b._seenIds,
+  }
 }
 
 function frozenQueryEngineParams<T>(

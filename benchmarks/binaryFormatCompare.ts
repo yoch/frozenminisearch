@@ -1,7 +1,7 @@
 /**
  * Binary save benchmarks: saveBinarySync vs saveBinaryAsync (size + wall-clock).
  *
- *   pnpm benchmark:binary-format
+ *   make benchmark-binary-format
  */
 import MiniSearch from 'minisearch'
 import FrozenMiniSearch from '../dist/es/index.js'

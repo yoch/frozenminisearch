@@ -80,6 +80,13 @@ import {
   type FrozenDefaultOptionName,
 } from './searchDefaults'
 import { frozenRuntimeOptions } from './frozenOptions'
+import {
+  flatAutoSuggest,
+  flatMatchIds,
+  flatSearch,
+  flatSearchPage,
+  type FlatSearchContext,
+} from './flatSearch'
 
 const noStoredFields = (): undefined => undefined
 type FrozenMiniSearchCtor<T, I extends FrozenMiniSearchCore<T>> = new (
@@ -217,6 +224,7 @@ export default class FrozenMiniSearchCore<T = any> {
   private readonly _hasStoredFields: boolean
   /** Searches in progress on this instance (> 1 when re-entered from `boostDocument`). */
   private _activeQueries = 0
+  private readonly _flatSearchContext: FlatSearchContext
 
   constructor(params: FrozenAssembleParams<T>) {
     this._options = frozenRuntimeOptions(params.options)
@@ -249,13 +257,35 @@ export default class FrozenMiniSearchCore<T = any> {
         ? (docId) => readStoredFields(this._storedFields, docId)
         : noStoredFields,
     }
+    const optionsRef = this._options
     this._queryEngineParams = {
-      fields: this._options.fields,
-      globalSearchOptions: this._options.searchOptions,
-      tokenize: this._options.tokenize,
-      processTerm: this._options.processTerm,
+      get fields() {
+        return optionsRef.fields
+      },
+      get globalSearchOptions() {
+        return optionsRef.searchOptions
+      },
+      get tokenize() {
+        return optionsRef.tokenize
+      },
+      get processTerm() {
+        return optionsRef.processTerm
+      },
       indexView: this._createQueryIndexView(this._fieldTermFlyweight),
       aggregateContext,
+    }
+    this._flatSearchContext = {
+      nextId: this._nextId,
+      documentCount: this._documentCount,
+      fieldCount: this._fieldCount,
+      fieldIds: this._fieldIds,
+      fieldLengthMatrix: this._fieldLengthMatrix,
+      avgFieldLength: this._avgFieldLength,
+      postings: this._postings,
+      index: this._index,
+      storedFields: this._storedFields,
+      getExternalId: this._getExternalId,
+      queryParams: this._queryEngineParams,
     }
   }
 
@@ -385,8 +415,17 @@ export default class FrozenMiniSearchCore<T = any> {
     const matchInfo = searchOptions.matchInfo !== false
     if (limit !== undefined && query === WILDCARD_QUERY) {
       const options = { ...this._options.searchOptions, ...searchOptions }
-      if (options.boostDocument == null)
+      if (!options.boostDocument)
         return this._searchLimitedWildcard(limit, options.filter, matchInfo)
+    }
+    if (typeof query === 'string') {
+      return flatSearch(
+        this._flatSearchContext,
+        query,
+        searchOptions,
+        limit,
+        matchInfo,
+      )
     }
     return finalizeRawSearchResults(
       this._runQuery(query, searchOptions, matchInfo),
@@ -433,11 +472,21 @@ export default class FrozenMiniSearchCore<T = any> {
     }
     const options = { ...this._options.searchOptions, ...searchOptions }
     const matchInfo = searchOptions.matchInfo !== false
-    if (query === WILDCARD_QUERY && options.boostDocument == null) {
+    if (query === WILDCARD_QUERY && !options.boostDocument) {
       return this._searchWildcardPage(
         offset,
         limit ?? Infinity,
         options.filter,
+        matchInfo,
+      )
+    }
+    if (typeof query === 'string') {
+      return flatSearchPage(
+        this._flatSearchContext,
+        query,
+        searchOptions,
+        offset,
+        limit,
         matchInfo,
       )
     }
@@ -555,6 +604,9 @@ export default class FrozenMiniSearchCore<T = any> {
       }
       return ids
     }
+    if (typeof query === 'string') {
+      return flatMatchIds(this._flatSearchContext, query, local)
+    }
     const docIds = this._withQueryParams((params) =>
       collectMatchingDocIds(query, searchOptions, params, this._nextId),
     )
@@ -572,6 +624,9 @@ export default class FrozenMiniSearchCore<T = any> {
     const merged = { ...this._options.autoSuggestOptions, ...options }
     const { filter } = { ...this._options.searchOptions, ...merged }
     if (filter == null) {
+      if (typeof queryString === 'string') {
+        return flatAutoSuggest(this._flatSearchContext, queryString, merged)
+      }
       return suggestFromRawResults(this._runQuery(queryString, merged))
     }
     return suggestFromSearchResults(

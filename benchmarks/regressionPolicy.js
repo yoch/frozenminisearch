@@ -4,7 +4,7 @@ export const HEAP_ABS_FAIL_KB = 256
 export const HEAP_ABS_WARN_KB = 128
 
 /**
- * Structural timing thresholds (shared by benchmark:diff and targeted-failures).
+ * Structural timing thresholds used by `pnpm bench:diff`.
  * Lower is better unless noted.
  */
 export const STRUCTURAL_TIMING_THRESHOLDS = {

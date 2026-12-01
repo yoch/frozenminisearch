@@ -1,4 +1,3 @@
-import { labelSlice } from '../src/PackedRadixTree/strings.js'
 import { emitSubtree } from '../src/PackedRadixTree/stringEmit.js'
 
 /** @typedef {import('../src/PackedRadixTree/PackedRadixTree.ts').default} PackedRadixTree */
@@ -57,12 +56,12 @@ function resolvePrefixWalk(tree, prefix) {
 
     if (remaining < len) {
       if (!labelsMatch(heap, start, remaining, prefix, pos)) return null
-      prefixStr += labelSlice(heap, start, len)
+      prefixStr += heap.slice(start, start + len)
       return { node: tree.edgeChild[ei], prefix: prefixStr }
     }
 
     if (!labelsMatch(heap, start, len, prefix, pos)) return null
-    prefixStr += labelSlice(heap, start, len)
+    prefixStr += heap.slice(start, start + len)
     pos += len
     node = tree.edgeChild[ei]
   }

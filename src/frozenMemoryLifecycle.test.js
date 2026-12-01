@@ -1,23 +1,25 @@
+import { frozenBuilderState } from './internal/frozenInternals.ts'
 import FrozenMiniSearch, { freezeFrozenIndexBuilder } from './FrozenMiniSearch'
 import { createFrozenIndexBuilder } from './frozenBuild'
 import { packTermsFromList } from './PackedRadixTree/packTermList'
 import { IncrementalPostingsAccumulator } from './incrementalPostings'
 
 function expectReleasedBuilder(builder) {
-  expect(builder._terms).toEqual([])
-  expect(builder._termIndex.size).toBe(0)
-  expect(builder._externalIds).toEqual([])
-  expect(builder._storedFields).toEqual({
+  const state = frozenBuilderState(builder)
+  expect(state.terms).toEqual([])
+  expect(state.termIndex.size).toBe(0)
+  expect(state.externalIds).toEqual([])
+  expect(state.storedFields).toEqual({
     kind: 'single',
     field: 'payload',
     values: [],
   })
-  expect(builder._fieldLengthData).toEqual([])
-  expect(builder._avgFieldLength).toEqual([])
-  expect(builder._fieldTermFreqScratch.size).toBe(0)
-  expect(builder._rawTokenScratch.size).toBe(0)
-  expect(builder._tokenScratch).toEqual([])
-  expect(builder._seenIds).toBeUndefined()
+  expect(state.fieldLengthData.length).toBe(0)
+  expect(state.avgFieldLength).toEqual([])
+  expect(state.fieldTermFreqScratch.size).toBe(0)
+  expect(state.rawTokenScratch.size).toBe(0)
+  expect(state.tokenScratch).toEqual([])
+  expect(state.seenIds).toBeUndefined()
 }
 
 test('failed radix packing releases documents and stored payloads from an unusable builder', () => {

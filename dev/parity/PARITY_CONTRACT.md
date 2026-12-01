@@ -41,6 +41,9 @@ Validated in [`indexing-parity.test.js`](indexing-parity.test.js) — **MiniSear
 - Float32 `avgFieldLength` vs Float64 upstream.
 - Term frequency clamp (`Uint8` / `Uint16`) on frozen paths vs unbounded maps upstream.
 - `fromJSON` / snapshot rebuild: MiniSearch radix sibling order can differ from a live instance after `toJSON` → different `terms` ordering for prefix-heavy hits (scores unchanged).
+- `AND` equal-score tie-breaking: both Frozen engines preserve the first term's document order on exact score ties, whereas upstream `MiniSearch` preserves the last term's order (scores and matched document sets are identical).
+- Explicit `null` stored rows in hand-edited JSON snapshots: with a single `storeFields` column, `getStoredFields` returns `{}` (where upstream `MiniSearch` returns `null`); with multiple stored fields, `null` rows are preserved by `fromJSON` but omitted on binary `saveBinary`/`loadBinary` round-trips because the MSv5 wire format rejects non-object (`null`) rows.
+- Non-finite `NaN` scores (e.g. from a user-supplied `NaN` boost or cancelling `±Infinity` boosts): matched document sets match, and user callbacks execute at most once, but relative ordering of `NaN`-scored hits is unspecified across engines and pagination/limit paths.
 - Node.js and browser search/autosuggest parity for `search`, `autoSuggest`, filters, boosts, prefix/fuzzy (browser via `dist/browser` smoke tests).
 - Browser binary snapshots: `saveBinaryAsync` / `loadBinaryAsync` on `Uint8Array` with `raw`, `zlib`, or `auto`; zlib round-trip **Node → browser** and **browser → Node** on a representative corpus.
 - zstd write/read remains Node.js-only; browser binary snapshots support only `raw`, `zlib`, and `auto`.

@@ -11,7 +11,7 @@ import {
   MSV5_PAYLOAD_CODEC_OFFSET,
 } from './msv5/binaryMsv5Constants'
 import { decodeFrozenSnapshotMsv5Browser } from './msv5/binaryMsv5DecodeBrowser'
-import { encodeFrozenSnapshotMsv5Browser } from './msv5/binaryMsv5EncodeBrowser'
+import { encodeFrozenSnapshotMsv5Browser } from '../testSupport/msv5TestHelpers'
 
 const options = { fields: ['title', 'text'], storeFields: ['title'] }
 const docs = [

@@ -151,6 +151,10 @@ export function buildFrozenAssembleParamsFromMiniSearchSnapshot<T>(
         `storedFields shortId ${shortId} is missing from documentIds`,
       )
     }
+    const row = storedFieldSnapshot[shortIdStr]
+    if (row != null && (typeof row !== 'object' || Array.isArray(row))) {
+      throw snapshotError(`storedFields row ${shortId} must be an object`)
+    }
   }
   if (snapshot.averageFieldLength.length > fieldCount) {
     throw snapshotError(
@@ -189,16 +193,18 @@ export function buildFrozenAssembleParamsFromMiniSearchSnapshot<T>(
       const shortIdStr = String(shortId)
       shortIdRemap[shortId] = dense
       externalIds[dense] = documentIds[shortIdStr]
-      storedFieldRows[dense] = storedFieldSnapshot[shortIdStr] as
-        Record<string, unknown> | undefined
+      const row = storedFieldSnapshot[shortIdStr]
+      storedFieldRows[dense] =
+        row === undefined ? undefined : (row as Record<string, unknown>)
       dense++
     }
   } else {
     for (const [shortIdStr, id] of Object.entries(documentIds)) {
       const shortId = parseCanonicalIntegerKey(shortIdStr, 'documentIds')
       externalIds[shortId] = id
-      storedFieldRows[shortId] = storedFieldSnapshot[shortIdStr] as
-        Record<string, unknown> | undefined
+      const row = storedFieldSnapshot[shortIdStr]
+      storedFieldRows[shortId] =
+        row === undefined ? undefined : (row as Record<string, unknown>)
     }
   }
 

@@ -1,3 +1,5 @@
+> **Note (archive historique)** : les scripts ponctuels `benchmarks/scripts/*` et les alias `benchmark:*` cités ci-dessous ont été retirés lors de la clôture du moratoire benchmark ; seules les commandes `bench`, `bench:run`, `bench:record`, `bench:memory`, `bench:diff` et `bench:micro` restent exposées dans `package.json`.
+
 # Recap — adaptive posting frequencies (u8 / u16)
 
 Review document for the "freq adaptive" change on `FrozenMiniSearch`.  

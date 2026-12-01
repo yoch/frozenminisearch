@@ -147,7 +147,7 @@ function shouldUseGatedEvaluation(
   return op === 'and' || op === 'and_not'
 }
 
-function normalizeStringQuery(
+export function normalizeStringQuery(
   query: string,
   searchOptions: SearchOptions,
   params: QueryEngineParams,
@@ -285,7 +285,7 @@ function collectDocIdsForQuerySpec(
     params,
     (kind, termIndex, _length, _distance, cursor) => {
       if (termIndex == null) return
-      if (boostDocument == null) {
+      if (!boostDocument) {
         indexView.collectDocIds(
           termIndex,
           fieldBoosts,

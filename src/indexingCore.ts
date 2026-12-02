@@ -124,7 +124,7 @@ function forEachDefaultToken(
           if (LATIN1_DELIMITER[c2] === 0) break
           i++
         } else {
-          const w = delimiterWidthAt(text, i)
+          const w = delimiterWidthAt(text, i) | 0
           if (w === 0) break
           i += w
         }
@@ -133,7 +133,7 @@ function forEachDefaultToken(
       start = i
       continue
     }
-    const width = delimiterWidthAt(text, i)
+    const width = delimiterWidthAt(text, i) | 0
     if (width === 0) {
       if (c >= 0xd800 && c <= 0xdbff) {
         const next = text.charCodeAt(i + 1)
@@ -148,7 +148,7 @@ function forEachDefaultToken(
     const runStart = i
     i += width
     while (i < n) {
-      const w = delimiterWidthAt(text, i)
+      const w = delimiterWidthAt(text, i) | 0
       if (w === 0) break
       i += w
     }
@@ -230,13 +230,13 @@ function collectDefaultLowercaseFieldTermFreqsInto(
             if (LATIN1_DELIMITER[c2] === 0) break
             i++
           } else {
-            const w = delimiterWidthAt(text, i)
+            const w = delimiterWidthAt(text, i) | 0
             if (w === 0) break
             i += w
           }
         }
       } else {
-        const width = delimiterWidthAt(text, i)
+        const width = delimiterWidthAt(text, i) | 0
         if (width === 0) {
           tokenHasUpperOrNonAscii = true
           if (c >= 0xd800 && c <= 0xdbff) {
@@ -252,7 +252,7 @@ function collectDefaultLowercaseFieldTermFreqsInto(
         runEnd = i
         i += width
         while (i < n) {
-          const w = delimiterWidthAt(text, i)
+          const w = delimiterWidthAt(text, i) | 0
           if (w === 0) break
           i += w
         }

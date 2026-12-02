@@ -10,6 +10,9 @@ import {
   finalizeRawSearchResults,
   finalizeSearchResults,
   finalizeSearchPage,
+  ranksBefore,
+  sortRankIndices,
+  topRankIndices,
 } from './scoring'
 import { defaultSearchOptions } from './searchDefaults'
 
@@ -614,5 +617,106 @@ describe('finalizeSearchResults limit', () => {
     })
     expect(results).toEqual(full.slice(-2))
     expect(visited).toEqual(full.map((r) => r.id))
+  })
+})
+
+describe('sortRankIndices and topRankIndices', () => {
+  const refSort = (scores, indices) =>
+    Array.from(indices).sort((a, b) => (ranksBefore(scores, a, b) ? -1 : 1))
+
+  const makeScores = (n, seed, buckets = 0) => {
+    const scores = new Float64Array(n)
+    let state = seed >>> 0
+    for (let i = 0; i < n; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      scores[i] = buckets > 0 ? state % buckets : state / 0xffffffff
+    }
+    return scores
+  }
+
+  test.each([0, 1, 2, 15, 16, 17, 31, 32, 33, 64, 100])(
+    'sortRankIndices matches reference sort for size %i (distinct and heavy ties)',
+    (n) => {
+      for (const buckets of [0, 3, 1]) {
+        const scores = makeScores(n, 42 + n * 7 + buckets, buckets)
+        const input = Int32Array.from({ length: n }, (_, i) => i)
+        const expected = refSort(scores, input)
+        const actual = sortRankIndices(scores, input, n)
+        expect(actual).toBe(input)
+        expect(Array.from(actual)).toEqual(expected)
+      }
+    },
+  )
+
+  test('sortRankIndices sorts a subarray slice without touching trailing entries', () => {
+    const scores = makeScores(60, 99, 5)
+    const backing = Int32Array.from({ length: 60 }, (_, i) => (i * 7) % 60)
+    const slice = backing.subarray(10, 43) // length 33
+    const beforeHead = Array.from(backing.subarray(0, 10))
+    const beforeTail = Array.from(backing.subarray(43))
+    const expected = refSort(scores, slice)
+    sortRankIndices(scores, slice, slice.length)
+    expect(Array.from(slice)).toEqual(expected)
+    expect(Array.from(backing.subarray(0, 10))).toEqual(beforeHead)
+    expect(Array.from(backing.subarray(43))).toEqual(beforeTail)
+
+    // Partial count < indices.length leaves indices[count..] untouched
+    const partial = Int32Array.from({ length: 25 }, (_, i) => i)
+    const expPartial = refSort(scores, partial.subarray(0, 17))
+    sortRankIndices(scores, partial, 17)
+    expect(Array.from(partial.subarray(0, 17))).toEqual(expPartial)
+    expect(Array.from(partial.subarray(17))).toEqual([
+      17, 18, 19, 20, 21, 22, 23, 24,
+    ])
+  })
+
+  test('sortRankIndices terminates and preserves all indices as a permutation on NaN and -0 scores', () => {
+    const scores = new Float64Array([
+      1,
+      Number.NaN,
+      -0,
+      0,
+      Number.NaN,
+      2,
+      -0,
+      0,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      Number.NaN,
+      1,
+      0,
+      -0,
+      3,
+      2,
+      1,
+      Number.NaN,
+      0.5,
+      1,
+    ])
+    const input = Int32Array.from({ length: scores.length }, (_, i) => i)
+    sortRankIndices(scores, input, scores.length)
+    expect(Array.from(input).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: scores.length }, (_, i) => i),
+    )
+  })
+
+  test.each([1, 2, 10, 16, 17, 32, 33])(
+    'topRankIndices matches reference sort top-%i on distinct and heavily tied scores',
+    (k) => {
+      for (const buckets of [0, 3, 1]) {
+        const scores = makeScores(80, 123 + k * 13 + buckets, buckets)
+        const all = Int32Array.from({ length: scores.length }, (_, i) => i)
+        const expected = refSort(scores, all).slice(0, k)
+        expect(Array.from(topRankIndices(scores, k))).toEqual(expected)
+      }
+    },
+  )
+
+  test('sortRankIndices handles already-sorted scores and ties in O(n) without losing order', () => {
+    const scores = new Float64Array(64)
+    for (let i = 0; i < 64; i++) scores[i] = 100 - Math.floor(i / 4)
+    const input = Int32Array.from({ length: 64 }, (_, i) => i)
+    const expected = refSort(scores, input)
+    expect(Array.from(sortRankIndices(scores, input, 64))).toEqual(expected)
   })
 })

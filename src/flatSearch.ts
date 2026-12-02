@@ -11,8 +11,8 @@ import {
   byScore,
   newSearchResult,
   rankedCandidateBatches,
-  ranksBefore,
   rankResultWindow,
+  sortRankIndices,
   topRankIndices,
 } from './scoring'
 import type {
@@ -198,7 +198,7 @@ function reserveGens(s: FlatScratch, count: number): number {
     return 1
   }
   s.gen += count
-  return start
+  return start | 0
 }
 
 export interface FlatSearchContext {
@@ -909,6 +909,29 @@ function executeFlatStringQuery(
     scoreSpecsCount * numFields <= 31
   const needHitPool = trackMatch && !useBitMatch
 
+  if (
+    !preGateAnd &&
+    boostDocument == null &&
+    documentCount > 0 &&
+    scratch.matchCap < documentCount &&
+    scoreDerivedEnd <= 16
+  ) {
+    let maxPostingLen = 0
+    for (let d = 0; d < scoreDerivedEnd; d++) {
+      const ti = derivedTerms[d].ti
+      for (let f = 0; f < numFields; f++) {
+        const slot = findPostingSlice(postings, ti, fields.ids[f])
+        if (slot >= 0) {
+          const len = lengthsArr[slot]
+          if (len > maxPostingLen) maxPostingLen = len
+        }
+      }
+    }
+    if (maxPostingLen > scratch.matchCap) {
+      growMatchArrays(scratch, maxPostingLen)
+    }
+  }
+
   let matchedCount = 0
 
   for (let s = 0; s < scoreSpecsCount; s++) {
@@ -1337,6 +1360,27 @@ function executeFlatStringQuery(
   }
 }
 
+function buildSingleBitMatch(
+  bits: number,
+  term: string,
+  fNames: readonly string[],
+): MatchInfo {
+  const numFields = fNames.length
+  let matchedFields: string[]
+  if (numFields === 1) {
+    matchedFields = (bits & 1) !== 0 ? [fNames[0]] : []
+  } else {
+    matchedFields = []
+    for (let f = 0; f < numFields; f++) {
+      if ((bits & (1 << f)) !== 0) matchedFields.push(fNames[f])
+    }
+  }
+  const match: MatchInfo = {}
+  if (term === '__proto__') defineOwnField(match, term, matchedFields)
+  else match[term] = matchedFields
+  return match
+}
+
 function buildMatchAndQueryTerms(
   scratch: FlatScratch,
   res: FlatScoreResult,
@@ -1344,21 +1388,15 @@ function buildMatchAndQueryTerms(
   matchInfo: boolean,
 ): { queryTerms: string[]; match: MatchInfo | undefined } {
   if (res.useBitMatch) {
-    const bits = scratch.matchBits[pos]
+    const bits = scratch.matchBits[pos] | 0
     const fNames = res.fields.names
     const numFields = fNames.length
     if (!res.isMultiSpec) {
       const term = res.specTerms[0]
-      const queryTerms = [term]
-      if (!matchInfo) return { queryTerms, match: undefined }
-      const matchedFields: string[] = []
-      for (let f = 0; f < numFields; f++) {
-        if ((bits & (1 << f)) !== 0) matchedFields.push(fNames[f])
+      return {
+        queryTerms: [term],
+        match: matchInfo ? buildSingleBitMatch(bits, term, fNames) : undefined,
       }
-      const match: MatchInfo = {}
-      if (term === '__proto__') defineOwnField(match, term, matchedFields)
-      else match[term] = matchedFields
-      return { queryTerms, match }
     }
     const queryTerms: string[] = []
     const match: MatchInfo | undefined = matchInfo ? {} : undefined
@@ -1455,13 +1493,20 @@ function materializeFlatPos(
   pos: number,
   matchInfo: boolean,
 ): SearchResult {
-  const docId = scratch.matchedDocs[pos]
-  const { queryTerms, match } = buildMatchAndQueryTerms(
-    scratch,
-    res,
-    pos,
-    matchInfo,
-  )
+  const docId = scratch.matchedDocs[pos] >>> 0
+  let queryTerms: string[]
+  let match: MatchInfo | undefined
+  if (res.useBitMatch && !res.isMultiSpec) {
+    const term = res.specTerms[0]
+    queryTerms = [term]
+    match = matchInfo
+      ? buildSingleBitMatch(scratch.matchBits[pos] | 0, term, res.fields.names)
+      : undefined
+  } else {
+    const built = buildMatchAndQueryTerms(scratch, res, pos, matchInfo)
+    queryTerms = built.queryTerms
+    match = built.match
+  }
   const result = newSearchResult(
     ctx.getExternalId(docId),
     scratch.scores[pos],
@@ -1476,8 +1521,7 @@ function materializeFlatPos(
 function sortedPositions(scores: Float64Array, count: number): Int32Array {
   const order = new Int32Array(count)
   for (let i = 0; i < count; i++) order[i] = i
-  order.sort((a, b) => (ranksBefore(scores, a, b) ? -1 : 1))
-  return order
+  return sortRankIndices(scores, order, count)
 }
 
 function allEqualScores(scores: Float64Array, count: number): boolean {

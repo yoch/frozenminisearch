@@ -1,8 +1,8 @@
 /**
  * Compare MiniSearch (mutable) vs FrozenMiniSearch — human-readable report.
- * JSON metrics: pnpm benchmark:record | pnpm benchmark:diff
+ * JSON metrics: pnpm bench:record | pnpm bench:diff
  *
- * Run: pnpm benchmark:compare
+ * Run: pnpm bench:run
  * Requires: pnpm build && node --expose-gc
  */
 import { buildBenchmarkScenarios, runBenchmarkSuite } from './benchmarkSuite.js'
@@ -181,10 +181,9 @@ for (const result of scenarios) {
 console.log('\n' + '='.repeat(72))
 console.log('JSON baselines')
 console.log('='.repeat(72))
-console.log('• pnpm benchmark:record            → benchmarks/baselines/latest.json')
-console.log('• pnpm benchmark:diff              → latest.json vs reference (no re-run)')
-console.log('• pnpm benchmark:compare --from …  → report from saved JSON')
-console.log('• pnpm bench:reference:update      → refresh reference + README table')
+console.log('• pnpm bench:record                → benchmarks/baselines/latest.json')
+console.log('• pnpm bench:diff                  → latest.json vs reference (no re-run)')
+console.log('• node benchmarks/compare.js --from … → report from saved JSON')
 console.log('='.repeat(72))
 console.log('Notes')
 console.log('='.repeat(72))

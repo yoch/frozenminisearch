@@ -1,3 +1,4 @@
+import { frozenBuilderState } from './internal/frozenInternals.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -564,14 +565,15 @@ function registerGoldenDatasetTests({ id, documents, options, query }) {
     expect(params.fieldLengthMatrix.length).toBe(
       params.documentCount * params.fieldCount,
     )
-    expect(builder._externalIds).toEqual([])
-    expect(builder._fieldLengthData).toEqual([])
-    expect(builder._avgFieldLength).toEqual([])
-    expect(builder._terms).toEqual([])
-    expect(builder._seenIds).toBeUndefined()
-    expect(builder._fieldTermFreqScratch.size).toBe(0)
-    expect(builder._rawTokenScratch.size).toBe(0)
-    expect(builder._tokenScratch).toEqual([])
+    const state = frozenBuilderState(builder)
+    expect(state.externalIds).toEqual([])
+    expect(state.fieldLengthData.length).toBe(0)
+    expect(state.avgFieldLength).toEqual([])
+    expect(state.terms).toEqual([])
+    expect(state.seenIds).toBeUndefined()
+    expect(state.fieldTermFreqScratch.size).toBe(0)
+    expect(state.rawTokenScratch.size).toBe(0)
+    expect(state.tokenScratch).toEqual([])
   })
 }
 

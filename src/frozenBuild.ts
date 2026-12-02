@@ -1,6 +1,6 @@
 import { packTermsFromList } from './PackedRadixTree/packTermList'
 import type { Options } from './searchTypes'
-import { materializeFieldLengthMatrix } from './fieldLengthMatrix'
+import { type FieldLengthArray } from './fieldLengthMatrix'
 import type { FrozenAssembleParams } from './frozenTypes'
 import { IncrementalPostingsAccumulator } from './incrementalPostings'
 import { createIdToShortIdLookup } from './frozenIdLookup'
@@ -9,6 +9,10 @@ import { frozenRuntimeOptions } from './frozenOptions'
 import {
   buildFieldIds,
   collectFieldTermFreqsFromFieldInto,
+  delimiterWidthAt,
+  isDefaultProcessTerm,
+  isDefaultTokenize,
+  LATIN1_DELIMITER,
   resolveIndexingOptions,
   updateAvgFieldLength,
   type IndexingOptions,
@@ -40,19 +44,27 @@ export class FrozenIndexBuilder<T> {
   private readonly _postings: IncrementalPostingsAccumulator
   private _externalIds: unknown[]
   private _storedFields: StoredFieldsLayout
-  private readonly _fieldLengthData: number[]
+  private _fieldLengthData: FieldLengthArray
   private readonly _avgFieldLength: number[]
   private _seenIds: Set<unknown> | undefined
   private readonly _fieldTermFreqScratch = new Map<string, number>()
   private readonly _rawTokenScratch = new Set<string>()
   private readonly _tokenScratch: string[] = []
+  private readonly _isDefaultStringify: boolean
+  private readonly _isDefaultTokProc: boolean
+  private readonly _hasDuplicateFields: boolean
+  private _docTermStamp = new Uint16Array(0)
+  private _docTermFreq = new Uint32Array(0)
+  private _docTermList = new Int32Array(0)
+  private _fieldGen = 0
   private _nextId: number
   private _frozen: boolean
 
   constructor(options: Options<T>, hints?: FrozenIndexBuilderHints) {
     this._options = resolveIndexingOptions(options)
     this._fieldIds = buildFieldIds(this._options.fields)
-    this._fieldCount = this._options.fields.length
+    this._fieldCount = Object.keys(this._fieldIds).length
+    this._hasDuplicateFields = this._fieldCount < this._options.fields.length
     this._termIndex = new Map()
     this._terms = []
     const estimatedDocs = hints?.estimatedDocumentCount ?? 0
@@ -62,6 +74,11 @@ export class FrozenIndexBuilder<T> {
         estimatedDocs > 0 ? estimatedDocs * perSlot : undefined,
     })
     this._avgFieldLength = new Array<number>(this._fieldCount).fill(0)
+    this._isDefaultStringify =
+      this._options.stringifyField === getFrozenDefault('stringifyField')
+    this._isDefaultTokProc =
+      isDefaultTokenize(this._options.tokenize) &&
+      isDefaultProcessTerm(this._options.processTerm)
     this._nextId = 0
     this._frozen = false
 
@@ -70,13 +87,11 @@ export class FrozenIndexBuilder<T> {
       this._options.storeFields,
       estimated ?? 0,
     )
-    if (estimated != null && estimated > 0) {
-      this._externalIds = new Array(estimated)
-      this._fieldLengthData = new Array(estimated * this._fieldCount).fill(0)
-    } else {
-      this._externalIds = []
-      this._fieldLengthData = []
-    }
+    const hasEst = estimated != null && estimated > 0
+    this._externalIds = hasEst ? new Array(estimated) : []
+    this._fieldLengthData = new Uint8Array(
+      hasEst ? estimated * this._fieldCount : 0,
+    )
   }
 
   /** Number of documents indexed so far (not yet frozen). */
@@ -108,6 +123,25 @@ export class FrozenIndexBuilder<T> {
     this.claimDocumentId(id, shortId)
     this._nextId = shortId + 1
     this._externalIds[shortId] = id
+
+    const documentCount = shortId + 1
+
+    const fieldCount = this._fieldCount
+    const docBase = shortId * fieldCount
+    const neededFl = docBase + fieldCount
+    if (this._fieldLengthData.length < neededFl) {
+      let nextCap = this._fieldLengthData.length || Math.max(64, neededFl)
+      while (nextCap < neededFl) nextCap <<= 1
+      const cur = this._fieldLengthData
+      const grown =
+        cur instanceof Uint8Array
+          ? new Uint8Array(nextCap)
+          : cur instanceof Uint16Array
+            ? new Uint16Array(nextCap)
+            : new Uint32Array(nextCap)
+      grown.set(cur)
+      this._fieldLengthData = grown
+    }
     writeStoredField(
       this._storedFields,
       shortId,
@@ -115,19 +149,92 @@ export class FrozenIndexBuilder<T> {
       extractField,
       document,
     )
+    if (this._hasDuplicateFields) {
+      const perFieldFreqs = new Map<number, Map<string, number>>()
+      try {
+        for (let fIdx = 0; fIdx < fields.length; fIdx++) {
+          const field = fields[fIdx]
+          const fieldValue = extractField(document, field)
+          if (fieldValue == null) continue
+          const fieldText =
+            typeof fieldValue === 'string' && this._isDefaultStringify
+              ? fieldValue
+              : stringifyField(fieldValue, field)
+          const fieldId = this._fieldIds[field]
+          const { fieldLength } = collectFieldTermFreqsFromFieldInto(
+            this._fieldTermFreqScratch,
+            this._rawTokenScratch,
+            this._tokenScratch,
+            tokenize,
+            fieldText,
+            field,
+            processTerm,
+          )
+          this.setFieldLength(docBase + fieldId, fieldLength)
+          updateAvgFieldLength(
+            this._avgFieldLength,
+            fieldId,
+            documentCount - 1,
+            fieldLength,
+          )
+          let agg = perFieldFreqs.get(fieldId)
+          if (agg === undefined) {
+            agg = new Map<string, number>()
+            perFieldFreqs.set(fieldId, agg)
+          }
+          for (const [term, freq] of this._fieldTermFreqScratch) {
+            agg.set(term, (agg.get(term) ?? 0) + freq)
+          }
+        }
+      } finally {
+        const termIndex = this._termIndex
+        const terms = this._terms
+        const postings = this._postings
+        for (const [fieldId, agg] of perFieldFreqs) {
+          for (const [term, freq] of agg) {
+            let ti = termIndex.get(term)
+            if (ti === undefined) {
+              ti = terms.length
+              termIndex.set(term, ti)
+              terms.push(term)
+            }
+            postings.append(ti, fieldId, shortId, freq)
+          }
+        }
+      }
+      return
+    }
 
-    const documentCount = shortId + 1
+    const isDefaultStringify = this._isDefaultStringify
+    const isDefaultTokProc = this._isDefaultTokProc
 
-    for (const field of fields) {
+    for (let fIdx = 0; fIdx < fields.length; fIdx++) {
+      const field = fields[fIdx]
       const fieldValue = extractField(document, field)
       if (fieldValue == null) continue
 
       const fieldText =
-        typeof fieldValue === 'string' &&
-        stringifyField === getFrozenDefault('stringifyField')
+        typeof fieldValue === 'string' && isDefaultStringify
           ? fieldValue
           : stringifyField(fieldValue, field)
       const fieldId = this._fieldIds[field]
+
+      if (isDefaultTokProc) {
+        const fieldLength = this._indexDefaultFieldText(
+          fieldText,
+          fieldId,
+          shortId,
+        )
+        this.setFieldLength(docBase + fieldId, fieldLength)
+        updateAvgFieldLength(
+          this._avgFieldLength,
+          fieldId,
+          documentCount - 1,
+          fieldLength,
+        )
+        continue
+      }
+
       const { fieldLength } = collectFieldTermFreqsFromFieldInto(
         this._fieldTermFreqScratch,
         this._rawTokenScratch,
@@ -138,7 +245,7 @@ export class FrozenIndexBuilder<T> {
         processTerm,
       )
 
-      this._fieldLengthData[shortId * this._fieldCount + fieldId] = fieldLength
+      this.setFieldLength(docBase + fieldId, fieldLength)
       updateAvgFieldLength(
         this._avgFieldLength,
         fieldId,
@@ -146,16 +253,204 @@ export class FrozenIndexBuilder<T> {
         fieldLength,
       )
 
-      this._fieldTermFreqScratch.forEach((freq, term) => {
-        let ti = this._termIndex.get(term)
+      const termIndex = this._termIndex
+      const terms = this._terms
+      const postings = this._postings
+      for (const [term, freq] of this._fieldTermFreqScratch) {
+        let ti = termIndex.get(term)
         if (ti === undefined) {
-          ti = this._terms.length
-          this._termIndex.set(term, ti)
-          this._terms.push(term)
+          ti = terms.length
+          termIndex.set(term, ti)
+          terms.push(term)
         }
-        this._postings.append(ti, fieldId, shortId, freq)
-      })
+        postings.append(ti, fieldId, shortId, freq)
+      }
     }
+  }
+
+  /**
+   * Single-hash default field indexer: looks up each token directly in `_termIndex`
+   * and counts per-field frequencies in a generation-stamped TypedArray (zero local Map).
+   */
+  private _indexDefaultFieldText(
+    text: string,
+    fieldId: number,
+    shortId: number,
+  ): number {
+    if (typeof text !== 'string') {
+      if ((text as unknown) instanceof String) text = String(text)
+      else throw new TypeError('FrozenMiniSearch: field text must be a string')
+    }
+    let gen = (this._fieldGen + 1) & 0xffff
+    if (gen === 0) {
+      this._docTermStamp.fill(0)
+      gen = 1
+    }
+    this._fieldGen = gen
+
+    const termIndex = this._termIndex
+    const terms = this._terms
+    const rawTokenScratch = this._rawTokenScratch
+    let stamp = this._docTermStamp
+    let freq = this._docTermFreq
+    let list = this._docTermList
+    let docTermCount = 0
+
+    const n = text.length
+    let start = 0
+    let i = 0
+    let hasEmptyToken = false
+    let useRawSet = false
+    let tokenHasUpperOrNonAscii = false
+
+    while (i <= n) {
+      let runEnd = i
+      const isEnd = i === n
+      if (!isEnd) {
+        const c = text.charCodeAt(i)
+        if (c < 128) {
+          if (LATIN1_DELIMITER[c] === 0) {
+            if (c >= 65 && c <= 90) tokenHasUpperOrNonAscii = true
+            i++
+            continue
+          }
+          runEnd = i
+          i++
+          while (i < n) {
+            const c2 = text.charCodeAt(i)
+            if (c2 < 256) {
+              if (LATIN1_DELIMITER[c2] === 0) break
+              i++
+            } else {
+              const w = delimiterWidthAt(text, i) | 0
+              if (w === 0) break
+              i += w
+            }
+          }
+        } else {
+          const width = delimiterWidthAt(text, i) | 0
+          if (width === 0) {
+            tokenHasUpperOrNonAscii = true
+            if (c >= 0xd800 && c <= 0xdbff) {
+              const next = text.charCodeAt(i + 1)
+              if (next >= 0xdc00 && next <= 0xdfff) {
+                i += 2
+                continue
+              }
+            }
+            i++
+            continue
+          }
+          runEnd = i
+          i += width
+          while (i < n) {
+            const w = delimiterWidthAt(text, i) | 0
+            if (w === 0) break
+            i += w
+          }
+        }
+      }
+
+      if (start === runEnd) {
+        hasEmptyToken = true
+        if (useRawSet) rawTokenScratch.add('')
+      } else {
+        const raw = text.slice(start, runEnd)
+        let term: string
+        if (tokenHasUpperOrNonAscii) {
+          term = raw.toLowerCase()
+          if (term !== raw && !useRawSet) {
+            rawTokenScratch.clear()
+            for (let k = 0; k < docTermCount; k++) {
+              rawTokenScratch.add(terms[list[k]])
+            }
+            if (hasEmptyToken) rawTokenScratch.add('')
+            useRawSet = true
+          }
+        } else {
+          term = raw
+        }
+        if (useRawSet) rawTokenScratch.add(raw)
+        if (term) {
+          let ti = termIndex.get(term)
+          if (ti === undefined) {
+            ti = terms.length
+            termIndex.set(term, ti)
+            terms.push(term)
+            if (ti >= stamp.length) {
+              let nextCap = stamp.length || 1024
+              while (nextCap <= ti) nextCap <<= 1
+              const newStamp = new Uint16Array(nextCap)
+              newStamp.set(stamp)
+              const newFreq = new Uint32Array(nextCap)
+              newFreq.set(freq)
+              stamp = newStamp
+              freq = newFreq
+              this._docTermStamp = stamp
+              this._docTermFreq = freq
+            }
+          }
+          if (stamp[ti] !== gen) {
+            stamp[ti] = gen
+            freq[ti] = 1
+            if (docTermCount >= list.length) {
+              const nextList = new Int32Array(
+                list.length ? list.length << 1 : 256,
+              )
+              nextList.set(list)
+              list = nextList
+              this._docTermList = list
+            }
+            list[docTermCount++] = ti
+          } else {
+            freq[ti]++
+          }
+        }
+      }
+      tokenHasUpperOrNonAscii = false
+      start = i
+      if (isEnd) break
+    }
+
+    const postings = this._postings
+    for (let k = 0; k < docTermCount; k++) {
+      const ti = list[k]
+      postings.append(ti, fieldId, shortId, freq[ti])
+    }
+
+    return useRawSet
+      ? rawTokenScratch.size
+      : docTermCount + (hasEmptyToken ? 1 : 0)
+  }
+
+  private setFieldLength(index: number, value: number): void {
+    const cur = this._fieldLengthData
+    if (cur instanceof Uint8Array) {
+      if (value > 0xff) {
+        const next =
+          value > 0xffff
+            ? new Uint32Array(cur.length)
+            : new Uint16Array(cur.length)
+        next.set(cur)
+        next[index] = value
+        this._fieldLengthData = next
+        return
+      }
+      cur[index] = value
+      return
+    }
+    if (cur instanceof Uint16Array) {
+      if (value > 0xffff) {
+        const next = new Uint32Array(cur.length)
+        next.set(cur)
+        next[index] = value
+        this._fieldLengthData = next
+        return
+      }
+      cur[index] = value
+      return
+    }
+    cur[index] = value
   }
 
   private ensureSeenIds(upToShortId: number): Set<unknown> {
@@ -239,13 +534,16 @@ export class FrozenIndexBuilder<T> {
     this._terms.length = 0
     this._externalIds = []
     this._storedFields = createStoredFieldsLayout(this._options.storeFields, 0)
-    this._fieldLengthData.length = 0
+    this._fieldLengthData = new Uint8Array(0)
     this._avgFieldLength.length = 0
     this._seenIds?.clear()
     this._seenIds = undefined
     this._fieldTermFreqScratch.clear()
     this._rawTokenScratch.clear()
     this._tokenScratch.length = 0
+    this._docTermStamp = new Uint16Array(0)
+    this._docTermFreq = new Uint32Array(0)
+    this._docTermList = new Int32Array(0)
     // This builder cannot be used again. Replace, rather than mutate, its
     // options so that query callbacks transferred to the index stay intact.
     this._options = resolveIndexingOptions({
@@ -279,9 +577,12 @@ export class FrozenIndexBuilder<T> {
     const termCount = this._terms.length
     const postings = this._postings.finalize(termCount, documentCount)
 
-    // Term dedup is no longer needed; drop it before building the radix to
-    // keep the freeze-time transient (terms[] + scratch + columns) minimal.
+    // Term dedup and per-field scratch are no longer needed; drop them before
+    // building the radix to keep freeze-time transient memory minimal.
     this._termIndex.clear()
+    this._docTermStamp = new Uint16Array(0)
+    this._docTermFreq = new Uint32Array(0)
+    this._docTermList = new Int32Array(0)
     const index = packTermsFromList(this._terms)
     this._terms.length = 0
 
@@ -290,17 +591,18 @@ export class FrozenIndexBuilder<T> {
       avgFieldLength[f] = this._avgFieldLength[f] ?? 0
     }
 
-    this._fieldLengthData.length = documentCount * this._fieldCount
+    const flLen = documentCount * this._fieldCount
+    const fieldLengthMatrix: FieldLengthArray =
+      this._fieldLengthData.length === flLen
+        ? this._fieldLengthData
+        : this._fieldLengthData.slice(0, flLen)
+    this._fieldLengthData = new Uint8Array(0)
 
     const externalIds =
       this._externalIds.length > documentCount
         ? this._externalIds.slice(0, documentCount)
         : this._externalIds
     const storedFields = resizeStoredFields(this._storedFields, documentCount)
-    const fieldLengthMatrix = materializeFieldLengthMatrix(
-      this._fieldLengthData,
-      documentCount * this._fieldCount,
-    )
 
     const idLookup = createIdToShortIdLookup(externalIds, documentCount)
 

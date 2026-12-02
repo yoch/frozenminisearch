@@ -17,6 +17,7 @@ import type {
 import { isWildcardQuery } from './symbols'
 import {
   assignStoredFields,
+  storedFieldsMayOverwriteScore,
   assignStoredRow,
   type StoredFieldsLayout,
 } from './storedFieldsLayout'
@@ -92,7 +93,7 @@ function bm25FieldConstants(
   return { k, d, k1: k + 1, oneMinusB: 1 - b, bOverAvg: b / avgFieldLength }
 }
 
-function bm25Idf(matchingCount: number, totalCount: number): number {
+export function bm25Idf(matchingCount: number, totalCount: number): number {
   return Math.log(
     1 + (totalCount - matchingCount + 0.5) / (matchingCount + 0.5),
   )
@@ -228,9 +229,7 @@ function scorePostingDoc(
   fieldId: number,
   docId: number,
   termFreq: number,
-  termWeight: number,
-  termBoost: number,
-  fieldBoost: number,
+  postingWeight: number,
   context: AggregateContext,
   boostDocumentFn:
     | ((
@@ -261,8 +260,7 @@ function scorePostingDoc(
 
   const fieldLength = context.getFieldLength(docId, fieldId)
   const rawScore = calcBm25TfWithConstants(termFreq, fieldLength, bm25, idf)
-  const weightedScore =
-    termWeight * termBoost * fieldBoost * docBoost * rawScore
+  const weightedScore = postingWeight * docBoost * rawScore
 
   const result = results.get(docId)
   if (result) {
@@ -305,11 +303,9 @@ function keyedSingleMatch(term: string, field: string): MatchInfo {
 function aggregateSegmentPostingList(
   sourceTerm: string,
   derivedTerm: AggregateDerivedTerm,
-  termWeight: number,
-  termBoost: number,
+  postingWeight: number,
   field: string,
   fieldId: number,
-  fieldBoost: number,
   list: SegmentPostingList,
   context: AggregateContext,
   boostDocumentFn:
@@ -347,9 +343,7 @@ function aggregateSegmentPostingList(
         fieldId,
         docId,
         freqs[index],
-        termWeight,
-        termBoost,
-        fieldBoost,
+        postingWeight,
         context,
         boostDocumentFn,
         bm25,
@@ -374,9 +368,7 @@ function aggregateSegmentPostingList(
       fieldId,
       docId,
       termFreq,
-      termWeight,
-      termBoost,
-      fieldBoost,
+      postingWeight,
       context,
       boostDocumentFn,
       bm25,
@@ -413,20 +405,20 @@ export function aggregateTerm(
   const { allowedDocs, trackMatch = true } = termOptions ?? {}
 
   for (const field of fieldBoosts.names) {
+    if (!Object.hasOwn(context.fieldIds, field)) continue
     const fieldBoost = fieldBoosts.boosts[field]
     const fieldId = context.fieldIds[field]
     const postingList = fieldTermData.get(fieldId)
     if (postingList == null) continue
 
+    const postingWeight = termWeight * termBoost * fieldBoost
     if (postingList instanceof SegmentPostingList) {
       aggregateSegmentPostingList(
         sourceTerm,
         derivedTerm,
-        termWeight,
-        termBoost,
+        postingWeight,
         field,
         fieldId,
-        fieldBoost,
         postingList,
         context,
         boostDocumentFn,
@@ -458,9 +450,7 @@ export function aggregateTerm(
         fieldId,
         docId,
         termFreq,
-        termWeight,
-        termBoost,
-        fieldBoost,
+        postingWeight,
         context,
         boostDocumentFn,
         bm25,
@@ -603,7 +593,7 @@ export function finalizeRawSearchResults(
     ...searchOptions,
   }
   const skipSort =
-    isWildcardQuery(query) && searchOptionsWithDefaults.boostDocument == null
+    isWildcardQuery(query) && !searchOptionsWithDefaults.boostDocument
   return finalizeSearchResults({
     rawResults,
     getExternalId,
@@ -661,59 +651,205 @@ function materializeSearchResult(
 }
 
 /** Rank order of the unbounded list: higher score first, then insertion order (stable sort). */
-function ranksBefore(scores: Float64Array, a: number, b: number): boolean {
+export function ranksBefore(
+  scores: Float64Array,
+  a: number,
+  b: number,
+): boolean {
   return scores[a] > scores[b] || (scores[a] === scores[b] && a < b)
 }
 
-/** Indices of the `k` best entries (k < scores.length), in rank order; min-heap on the worst kept. */
-function topRankIndices(scores: Float64Array, k: number): Int32Array {
-  const heap = new Int32Array(k)
-  let size = 0
-  const siftDown = (from: number): void => {
-    let i = from
-    for (;;) {
-      const left = 2 * i + 1
-      if (left >= size) return
-      const right = left + 1
-      let worst = left
-      if (right < size && ranksBefore(scores, heap[left], heap[right]))
-        worst = right
-      if (!ranksBefore(scores, heap[i], heap[worst])) return
-      const tmp = heap[i]
-      heap[i] = heap[worst]
-      heap[worst] = tmp
-      i = worst
+/**
+ * Sort `count` index entries in `indices` by descending `scores[idx]` with ascending-index
+ * tie-breaking (identical to `ranksBefore`). Iterative bottom-up merge sort with insertion-sort
+ * base runs: non-recursive, O(n log n) worst-case, and free of JS comparator overhead.
+ * Terminates and preserves all indices as a permutation even on NaN scores (relative NaN order
+ * is unspecified per PARITY_CONTRACT.md).
+ */
+export function sortRankIndices(
+  scores: Float64Array,
+  indices: Int32Array,
+  count: number,
+): Int32Array {
+  if (count <= 1) return indices
+
+  // Fast O(n) check for already-ranked inputs (avoids allocating the merge buffer and all passes)
+  let sorted = true
+  let prevIdx = indices[0]
+  let prevScore = scores[prevIdx]
+  for (let i = 1; i < count; i++) {
+    const curIdx = indices[i]
+    const curScore = scores[curIdx]
+    if (!(
+      prevScore > curScore ||
+      (prevScore === curScore && prevIdx < curIdx)
+    )) {
+      sorted = false
+      break
+    }
+    prevIdx = curIdx
+    prevScore = curScore
+  }
+  if (sorted) return indices
+
+  const RUN = 16
+  for (let start = 0; start < count; start += RUN) {
+    const end = start + RUN < count ? start + RUN : count
+    for (let i = start + 1; i < end; i++) {
+      const cur = indices[i]
+      const sCur = scores[cur]
+      let j = i - 1
+      while (j >= start) {
+        const prev = indices[j]
+        const sPrev = scores[prev]
+        if (sCur > sPrev || (sCur === sPrev && cur < prev)) {
+          indices[j + 1] = prev
+          j--
+        } else {
+          break
+        }
+      }
+      indices[j + 1] = cur
     }
   }
-  for (let entry = 0; entry < scores.length; entry++) {
+  if (count <= RUN) return indices
+
+  let src = indices
+  let dst: Int32Array = new Int32Array(count)
+  for (let width = RUN; width < count; width *= 2) {
+    const step = width * 2
+    for (let left = 0; left < count; left += step) {
+      const mid = left + width < count ? left + width : count
+      const right = left + step < count ? left + step : count
+      let i = left
+      let j = mid
+      let k = left
+      while (i < mid && j < right) {
+        const a = src[i]
+        const b = src[j]
+        const sa = scores[a]
+        const sb = scores[b]
+        if (sa > sb || (sa === sb && a < b)) {
+          dst[k++] = a
+          i++
+        } else {
+          dst[k++] = b
+          j++
+        }
+      }
+      while (i < mid) dst[k++] = src[i++]
+      while (j < right) dst[k++] = src[j++]
+    }
+    const tmp = src
+    src = dst
+    dst = tmp
+  }
+  if (src !== indices) {
+    indices.set(src.subarray(0, count), 0)
+  }
+  return indices
+}
+
+/** Indices of the `k` best entries (k < scores.length), in rank order; min-heap on the worst kept. */
+export function topRankIndices(scores: Float64Array, k: number): Int32Array {
+  const heap = new Int32Array(k)
+  if (k <= 0) return heap
+  const len = scores.length
+  let size = 0
+  let worstIdx = 0
+  let worstScore = 0
+
+  for (let entry = 0; entry < len; entry++) {
     if (size < k) {
       let i = size++
       heap[i] = entry
+      const sEntry = scores[entry]
       while (i > 0) {
         const parent = (i - 1) >> 1
-        if (!ranksBefore(scores, heap[parent], heap[i])) break
-        const tmp = heap[i]
-        heap[i] = heap[parent]
-        heap[parent] = tmp
+        const pIdx = heap[parent]
+        const sParent = scores[pIdx]
+        if (!(sParent > sEntry || (sParent === sEntry && pIdx < entry))) break
+        heap[i] = pIdx
+        heap[parent] = entry
         i = parent
       }
-    } else if (ranksBefore(scores, entry, heap[0])) {
-      heap[0] = entry
-      siftDown(0)
+      if (size === k) {
+        worstIdx = heap[0]
+        worstScore = scores[worstIdx]
+      }
+    } else {
+      const sEntry = scores[entry]
+      if (sEntry > worstScore || (sEntry === worstScore && entry < worstIdx)) {
+        heap[0] = entry
+        let i = 0
+        for (;;) {
+          const left = (i << 1) + 1
+          if (left >= size) break
+          const right = left + 1
+          let worst = left
+          let wIdx = heap[left]
+          let wScore = scores[wIdx]
+          if (right < size) {
+            const rIdx = heap[right]
+            const rScore = scores[rIdx]
+            if (wScore > rScore || (wScore === rScore && wIdx < rIdx)) {
+              worst = right
+              wIdx = rIdx
+              wScore = rScore
+            }
+          }
+          if (!(sEntry > wScore || (sEntry === wScore && entry < wIdx))) break
+          heap[i] = wIdx
+          heap[worst] = entry
+          i = worst
+        }
+        worstIdx = heap[0]
+        worstScore = scores[worstIdx]
+      }
     }
   }
-  return heap.sort((a, b) => (ranksBefore(scores, a, b) ? -1 : 1))
+
+  // Extract from min-heap in-place (worst -> end, best -> index 0)
+  for (let end = size - 1; end > 0; end--) {
+    const moved = heap[end]
+    heap[end] = heap[0]
+    heap[0] = moved
+    const sMoved = scores[moved]
+    let i = 0
+    for (;;) {
+      const left = (i << 1) + 1
+      if (left >= end) break
+      const right = left + 1
+      let worst = left
+      let wIdx = heap[left]
+      let wScore = scores[wIdx]
+      if (right < end) {
+        const rIdx = heap[right]
+        const rScore = scores[rIdx]
+        if (wScore > rScore || (wScore === rScore && wIdx < rIdx)) {
+          worst = right
+          wIdx = rIdx
+          wScore = rScore
+        }
+      }
+      if (!(sMoved > wScore || (sMoved === wScore && moved < wIdx))) break
+      heap[i] = wIdx
+      heap[worst] = moved
+      i = worst
+    }
+  }
+  return heap
 }
 
 /** Rank a small prefix first, then sort the remainder only if the filter needs it. */
-function* rankedCandidateBatches(
+export function* rankedCandidateBatches(
   scores: Float64Array,
   limit: number,
 ): Generator<Int32Array> {
   const order = new Int32Array(scores.length)
   for (let i = 0; i < order.length; i++) order[i] = i
   if (limit >= scores.length / 8) {
-    order.sort((a, b) => (ranksBefore(scores, a, b) ? -1 : 1))
+    sortRankIndices(scores, order, order.length)
     yield order
     return
   }
@@ -745,16 +881,8 @@ function* rankedCandidateBatches(
   }
   yield prefix
   if (size === 0) return
-  // Restore insertion order before native sort: heap order is a poor input
-  // for V8's adaptive sort on postings with many tied scores.
-  const pending = new Uint8Array(scores.length)
-  for (let i = 0; i < size; i++) pending[order[i]] = 1
-  let write = 0
-  for (let i = 0; i < pending.length; i++) {
-    if (pending[i]) order[write++] = i
-  }
   const remaining = order.subarray(0, size)
-  remaining.sort((a, b) => (ranksBefore(scores, a, b) ? -1 : 1))
+  sortRankIndices(scores, remaining, size)
   yield remaining
 }
 
@@ -788,7 +916,7 @@ function materializeRankedResults(
   return results
 }
 
-/** Keep the common small top-k path independent of filtered/native-sort paths. */
+/** Keep the common small top-k path independent of filtered/full-sort paths. */
 function finalizeTopSearchResults(
   params: FinalizeSearchParams,
   limit: number,
@@ -802,12 +930,15 @@ function finalizeTopSearchResults(
 /** Up to this page end, heap selection of the prefix beats selecting the page window. */
 const PAGE_HEAP_MAX = 256
 
-/** Reuse the bounded-search heap/native-sort crossover for a ranked prefix. */
-function rankResultPrefix(scores: Float64Array, end: number): Int32Array {
+/** Reuse the bounded-search heap/full-sort crossover for a ranked prefix. */
+export function rankResultPrefix(
+  scores: Float64Array,
+  end: number,
+): Int32Array {
   if (end < scores.length / 2) return topRankIndices(scores, end)
   const order = new Int32Array(scores.length)
   for (let i = 0; i < order.length; i++) order[i] = i
-  order.sort((a, b) => (ranksBefore(scores, a, b) ? -1 : 1))
+  sortRankIndices(scores, order, order.length)
   return order.subarray(0, end)
 }
 
@@ -845,7 +976,7 @@ function selectRank(
 }
 
 /** Entries ranked `start..end-1`, in rank order; selects the window instead of sorting a deep prefix. */
-function rankResultWindow(
+export function rankResultWindow(
   scores: Float64Array,
   start: number,
   end: number,
@@ -856,9 +987,8 @@ function rankResultWindow(
   if (start > 0) selectRank(scores, order, 0, order.length - 1, start)
   if (end < order.length)
     selectRank(scores, order, start, order.length - 1, end)
-  return order
-    .subarray(start, end)
-    .sort((a, b) => (ranksBefore(scores, a, b) ? -1 : 1))
+  const window = order.subarray(start, end)
+  return sortRankIndices(scores, window, window.length)
 }
 
 /** One scoring pass; count all filtered candidates, then select the requested page. */
@@ -906,6 +1036,13 @@ export function finalizeSearchPage(
       if (++entry === end) break
     }
     return { results, total }
+  }
+  if (
+    params.storedFieldsLayout !== undefined &&
+    storedFieldsMayOverwriteScore(params.storedFieldsLayout)
+  ) {
+    const all = finalizeSearchResults({ ...params, limit: undefined })
+    return { results: all.slice(offset, end), total }
   }
   const order = rankResultWindow(collectResultScores(rawResults), offset, end)
   return { results: materializeRankedResults(params, order), total }
@@ -989,7 +1126,7 @@ function finalizeLimitedSearchResults(
     return results
   }
 
-  // Native sorting wins over heap selection when at least half are retained.
+  // Full sorting wins over heap selection when at least half are retained.
   const docIds = Array.from(rawResults.keys())
   const values = Array.from(rawResults.values())
   const order = rankResultPrefix(scores, limit)
@@ -1015,12 +1152,16 @@ export function finalizeSearchResults(
     skipSort,
     limit,
   } = params
-  if (limit !== undefined && limit < rawResults.size) {
+  const mayOverwriteScore =
+    storedFieldsLayout !== undefined &&
+    storedFieldsMayOverwriteScore(storedFieldsLayout)
+  if (limit !== undefined && limit < rawResults.size && !mayOverwriteScore) {
     return finalizeLimitedSearchResults(params, limit)
   }
   const matchInfo = params.matchInfo !== false
   let allScoresEqual = true
-  let firstScore: number | undefined
+  let hasFirstScore = false
+  let firstScore = 0
 
   if (filter == null) {
     const results = new Array<SearchResult>(rawResults.size)
@@ -1028,11 +1169,6 @@ export function finalizeSearchResults(
     for (const [docId, { score, terms, match }] of rawResults) {
       const quality = terms.length || 1
       const finalScore = score * quality
-      if (firstScore == null) {
-        firstScore = finalScore
-      } else if (allScoresEqual && finalScore !== firstScore) {
-        allScoresEqual = false
-      }
       const result = newSearchResult(
         getExternalId(docId),
         finalScore,
@@ -1046,13 +1182,22 @@ export function finalizeSearchResults(
         storedFieldsLayout,
         getStoredFields,
       )
+      const effectiveScore = result.score
+      if (!hasFirstScore) {
+        firstScore = effectiveScore
+        hasFirstScore = true
+      } else if (allScoresEqual && effectiveScore !== firstScore) {
+        allScoresEqual = false
+      }
       results[write++] = result
     }
 
     if (!skipSort && !allScoresEqual && results.length > 1) {
       results.sort(byScore)
     }
-    return results
+    return limit !== undefined && limit < results.length
+      ? results.slice(0, limit)
+      : results
   }
 
   const results: SearchResult[] = []
@@ -1073,9 +1218,11 @@ export function finalizeSearchResults(
       getStoredFields,
     )
     if (filter(result)) {
-      if (firstScore == null) {
-        firstScore = finalScore
-      } else if (allScoresEqual && finalScore !== firstScore) {
+      const effectiveScore = result.score
+      if (!hasFirstScore) {
+        firstScore = effectiveScore
+        hasFirstScore = true
+      } else if (allScoresEqual && effectiveScore !== firstScore) {
         allScoresEqual = false
       }
       results.push(result)
@@ -1085,7 +1232,9 @@ export function finalizeSearchResults(
   if (!skipSort && !allScoresEqual && results.length > 1) {
     results.sort(byScore)
   }
-  return results
+  return limit !== undefined && limit < results.length
+    ? results.slice(0, limit)
+    : results
 }
 
 export type QuerySpec = {

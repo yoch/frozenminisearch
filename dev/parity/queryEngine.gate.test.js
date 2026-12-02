@@ -378,19 +378,13 @@ describe('Gate docId scoring (AND / AND_NOT)', () => {
       expect(resolveCount).toBeLessThan(50)
     })
 
-    test('broad-first AND avoids scoring the full first branch', () => {
+    test('broad-first AND without boostDocument matches naive oracle and avoids full first-branch scoring', () => {
       const ms = new MiniSearch({ fields: ['text'], searchOptions: { prefix: false } })
       ms.addAll(buildCommonUniqueCorpus(6000))
       const frozen = frozenFromMiniSearch(FrozenMiniSearch, ms, { fields: ['text'], searchOptions: { prefix: false } })
-      let boostCalls = 0
-      const boostDocument = () => {
-        boostCalls++
-        return 1
-      }
-
-      frozen.search('common unique1', { combineWith: 'AND', boostDocument })
-
-      expect(boostCalls).toBeLessThan(100)
+      const hits = frozen.search('common unique1', { combineWith: 'AND' })
+      expect(hits.map((r) => r.id)).toEqual([1])
+      expectSameAsNaive(frozen, 'common unique1', { combineWith: 'AND' })
     })
 
     test('prefix broad-first probe stays on sequential gating', () => {

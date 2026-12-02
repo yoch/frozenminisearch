@@ -1,4 +1,3 @@
-import { labelSlice } from './strings'
 import type { PackedRadixTreeData, PackedTermCursor } from './types'
 
 /**
@@ -20,7 +19,10 @@ export class PackedTermPath implements PackedTermCursor {
     let term = this.base
     for (let d = 0; d < this.depth; d++) {
       const ei = this.edges[d]
-      term += labelSlice(labelHeap, edgeLabelStart[ei], edgeLabelLength[ei])
+      term += labelHeap.slice(
+        edgeLabelStart[ei],
+        edgeLabelStart[ei] + edgeLabelLength[ei],
+      )
     }
     return term
   }

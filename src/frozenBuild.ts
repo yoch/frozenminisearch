@@ -322,13 +322,13 @@ export class FrozenIndexBuilder<T> {
               if (LATIN1_DELIMITER[c2] === 0) break
               i++
             } else {
-              const w = delimiterWidthAt(text, i)
+              const w = delimiterWidthAt(text, i) | 0
               if (w === 0) break
               i += w
             }
           }
         } else {
-          const width = delimiterWidthAt(text, i)
+          const width = delimiterWidthAt(text, i) | 0
           if (width === 0) {
             tokenHasUpperOrNonAscii = true
             if (c >= 0xd800 && c <= 0xdbff) {
@@ -344,7 +344,7 @@ export class FrozenIndexBuilder<T> {
           runEnd = i
           i += width
           while (i < n) {
-            const w = delimiterWidthAt(text, i)
+            const w = delimiterWidthAt(text, i) | 0
             if (w === 0) break
             i += w
           }

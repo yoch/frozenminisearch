@@ -1544,5 +1544,103 @@ describe('audit regression suite: flatSearch, storedFields, wire validation, and
       })
       checkParity(fzBigFlOr, 'alpha beta')
     })
+
+    test('score qualification: signed zeros, boosts, extreme floats, 31/32 terms, ties, and state transitions around 511/512/513', () => {
+      const assertExactOracle = (index, query, opts = {}) => {
+        const flat = index.search(query, opts)
+        const classic = index.search({ queries: [query] }, opts)
+        expect(flat.length).toBe(classic.length)
+        for (let i = 0; i < flat.length; i++) {
+          expect(flat[i].id).toBe(classic[i].id)
+          expect(Object.is(flat[i].score, classic[i].score)).toBe(true)
+          expect(flat[i].terms).toEqual(classic[i].terms)
+          expect(flat[i].match).toEqual(classic[i].match)
+        }
+      }
+
+      // 31 and 32 distinct terms (crossing the useBitTermMask / useBitMatch <= 31 boundary)
+      const vocab = Array.from({ length: 34 }, (_, i) => `term${i}`)
+      const termDocs = Array.from({ length: 60 }, (_, i) => ({
+        id: i,
+        t: `${vocab[i % 34]} ${vocab[(i + 7) % 34]} ${vocab[(i + 13) % 34]}`,
+        extra: vocab[(i + 3) % 34],
+      }))
+      const fz32 = FrozenMiniSearch.fromDocuments(termDocs, {
+        fields: ['t', 'extra'],
+        storeFields: ['t'],
+      })
+      const q31 = vocab.slice(0, 31).join(' ')
+      const q32 = vocab.slice(0, 32).join(' ')
+      assertExactOracle(fz32, q31, { fields: ['t'] })
+      assertExactOracle(fz32, q32, { fields: ['t'] })
+      assertExactOracle(fz32, q31, { fields: ['t'], limit: 10 })
+      assertExactOracle(fz32, q32, { fields: ['t'], limit: 10 })
+
+      // Signed zeros (-0 / +0), extreme admissible boosts, and score ties
+      const tieDocs = Array.from({ length: 20 }, (_, i) => ({
+        id: i,
+        t: i < 10 ? 'same pair' : 'same other',
+        u: i % 2 === 0 ? 'same' : 'other',
+      }))
+      const fzTie = FrozenMiniSearch.fromDocuments(tieDocs, {
+        fields: ['t', 'u'],
+      })
+      for (const opts of [
+        { fields: ['t'], bm25: { k: 1.2, b: 0.75, d: -0 }, boost: { t: -0 } },
+        { fields: ['t'], boost: { t: 1e-12 } },
+        { fields: ['t'], boost: { t: 1e12 } },
+        { fields: ['t', 'u'], boost: { t: 3.5, u: 0.25 } },
+        { fields: ['t'], weights: { prefix: 0.35, fuzzy: 0.15 }, prefix: true },
+      ]) {
+        assertExactOracle(fzTie, 'same', opts)
+        assertExactOracle(fzTie, 'same pair', opts)
+        assertExactOracle(fzTie, 'absent same pair', opts)
+      }
+
+      // Buffer boundary around INITIAL_MATCH_CAP (511 / 512 / 513) with alternating modes + reentrancy
+      for (const n of [511, 512, 513]) {
+        const docs = Array.from({ length: n }, (_, i) => ({
+          id: i,
+          t:
+            i % 2 === 0
+              ? 'common even alpha'
+              : i % 3 === 0
+                ? 'common odd beta'
+                : 'common gamma',
+        }))
+        const fz = FrozenMiniSearch.fromDocuments(docs, {
+          fields: ['t'],
+          storeFields: ['t'],
+        })
+        assertExactOracle(fz, 'common')
+        assertExactOracle(fz, 'common', { limit: 10 })
+        assertExactOracle(fz, 'common even alpha')
+        assertExactOracle(fz, 'common even alpha', { limit: 10 })
+        assertExactOracle(fz, 'common alpha', { combineWith: 'AND' })
+        assertExactOracle(fz, 'common even', { combineWith: 'AND_NOT' })
+        assertExactOracle(fz, 'alp', { prefix: true })
+        assertExactOracle(fz, 'alpha', { fuzzy: 0.2 })
+        assertExactOracle(fz, 'common alpha', {
+          boostDocument: (id) => (id % 5 === 0 ? 0 : 1.5),
+        })
+        assertExactOracle(fz, 'common', { matchInfo: false, limit: 15 })
+        expect(fz.matchIds('common alpha', { combineWith: 'AND' })).toEqual(
+          fz.search('common alpha', { combineWith: 'AND' }).map((r) => r.id),
+        )
+        const page = fz.searchPage('common even', { offset: 5, limit: 10 })
+        const full = fz.search('common even')
+        expect(page.total).toBe(full.length)
+        expect(page.results).toEqual(full.slice(5, 15))
+        expect(fz.autoSuggest('comm', { fuzzy: 0.2 }).length).toBeGreaterThan(0)
+
+        // Reentrant search inside filter callback (exercises sharedScratchInUse bailout)
+        const reentrant = fz.search('common', {
+          limit: 5,
+          filter: (r) =>
+            r.id % 2 === 0 && fz.search('alpha', { limit: 1 }).length === 1,
+        })
+        expect(reentrant.length).toBe(5)
+      }
+    })
   })
 })

@@ -550,12 +550,11 @@ function scoreSingleExactTermFast(
     const factor = termBoost * fields.boosts[f]
     const fBOverAvg = fields.bOverAvg[f]
     const mBit = 1 << f
-    const safeEnd = end <= allDocIds.length && end <= allFreqs.length ? end : 0
 
     if (numFields === 1) {
       // Single-field exact search: each doc appears once and nothing reads `stamp` or `docToPos` afterwards.
       if (fieldCount === 1) {
-        for (let i = off; i < safeEnd; i++) {
+        for (let i = off; i < end; i++) {
           const docId = allDocIds[i] | 0
           const tf = allFreqs[i] | 0
           const fl = fieldLengthMatrix[docId] >>> 0
@@ -568,7 +567,7 @@ function scoreSingleExactTermFast(
           matchBits[pos] = mBit
         }
       } else {
-        for (let i = off; i < safeEnd; i++) {
+        for (let i = off; i < end; i++) {
           const docId = allDocIds[i] | 0
           const tf = allFreqs[i] | 0
           const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
@@ -583,7 +582,7 @@ function scoreSingleExactTermFast(
       }
     } else if (firstPopulated) {
       firstPopulated = false
-      for (let i = off; i < safeEnd; i++) {
+      for (let i = off; i < end; i++) {
         const docId = allDocIds[i] | 0
         const tf = allFreqs[i] | 0
         const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
@@ -597,7 +596,7 @@ function scoreSingleExactTermFast(
         matchBits[pos] = mBit
       }
     } else {
-      for (let i = off; i < safeEnd; i++) {
+      for (let i = off; i < end; i++) {
         const docId = allDocIds[i] | 0
         const tf = allFreqs[i] | 0
         const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
@@ -680,11 +679,10 @@ function scoreDirectOrSingleField(
     const factor = dt.weight * specs[s].termBoost * fBoost
     const uBit = 1 << uniqueTermIdx[s]
     const mBit = 1 << s
-    const safeEnd = end <= allDocIds.length && end <= allFreqs.length ? end : 0
 
     if (fieldCount === 1) {
       if (matchedCount === 0) {
-        for (let i = off; i < safeEnd; i++) {
+        for (let i = off; i < end; i++) {
           const docId = allDocIds[i] | 0
           const tf = allFreqs[i] | 0
           const fl = fieldLengthMatrix[docId] >>> 0
@@ -701,7 +699,7 @@ function scoreDirectOrSingleField(
           matchBits[pos] = mBit
         }
       } else {
-        for (let i = off; i < safeEnd; i++) {
+        for (let i = off; i < end; i++) {
           const docId = allDocIds[i] | 0
           const tf = allFreqs[i] | 0
           const fl = fieldLengthMatrix[docId] >>> 0
@@ -730,7 +728,7 @@ function scoreDirectOrSingleField(
         }
       }
     } else if (matchedCount === 0) {
-      for (let i = off; i < safeEnd; i++) {
+      for (let i = off; i < end; i++) {
         const docId = allDocIds[i] | 0
         const tf = allFreqs[i] | 0
         const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
@@ -746,7 +744,7 @@ function scoreDirectOrSingleField(
         matchBits[pos] = mBit
       }
     } else {
-      for (let i = off; i < safeEnd; i++) {
+      for (let i = off; i < end; i++) {
         const docId = allDocIds[i] | 0
         const tf = allFreqs[i] | 0
         const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
@@ -1100,7 +1098,12 @@ function executeFlatStringQuery(
     }
   }
 
+  const needsPreallocation = useDirectOr
+    ? scratch.matchCap < documentCount
+    : scratch.matchCap < documentCount || scratch.specCap < documentCount
+
   if (
+    needsPreallocation &&
     !preGateAnd &&
     boostDocument == null &&
     documentCount > 0 &&

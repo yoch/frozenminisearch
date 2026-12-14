@@ -108,6 +108,7 @@ test-runtime:
 # Pack the existing build, install it outside the repository and compile a consumer with
 # `bun build --compile --aot`, which selects the "aot" export condition. Needs Bun.
 test-aot:
+	$(NODE) --test dev/aot/build-aot-source.test.mjs
 	$(NODE) dev/aot/run.mjs
 
 test-fuzzysearch:

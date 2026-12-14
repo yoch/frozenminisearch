@@ -71,7 +71,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     # A canary regression in compiling the consumers is reported here without
-    # blocking a merge. One in `bun compile --library` still fails make build in
+    # blocking a merge. One in `bun build --library` still fails make build in
     # the test job above.
     continue-on-error: ${{ matrix.bun-version == 'canary' }}
     strategy:

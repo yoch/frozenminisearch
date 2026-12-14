@@ -62,7 +62,7 @@ jobs:
           cache: 'pnpm'
       - uses: oven-sh/setup-bun@v2
         with:
-          # make build emits dist/aot/index.aot.ts with `bun compile --library`.
+          # make build emits dist/aot/index.aot.ts with `bun build --library`.
           bun-version: canary
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
@@ -104,7 +104,7 @@ jobs:
           cache: 'pnpm'
       - uses: oven-sh/setup-bun@v2
         with:
-          # make build emits dist/aot/index.aot.ts with `bun compile --library`.
+          # make build emits dist/aot/index.aot.ts with `bun build --library`.
           bun-version: canary
       - run: pnpm install --frozen-lockfile
       - run: pnpm build

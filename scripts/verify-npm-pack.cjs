@@ -82,7 +82,7 @@ if (typeof aot !== 'object' || Object.keys(aot).join() !== 'require,default' ||
 
 // The "aot" target must be the generated typed source, not a stub or a hand edit.
 const aotHeader = readFileSync(join(root, aot.default), 'utf8').split('\n', 1)[0]
-if (!/^\/\/ Generated from src\/index\.ts by `bun compile --library` \(Bun \d+\.\d+\.\d+[^)]*\)\. Do not edit\.$/.test(aotHeader)) {
+if (!/^\/\/ Generated from src\/index\.ts by `bun (?:build|compile) --library` \(Bun \d+\.\d+\.\d+[^)]*\)\. Do not edit\.$/.test(aotHeader)) {
   console.error(`verify-npm-pack: ${aot.default} does not start with the build-aot-source header`)
   process.exit(1)
 }

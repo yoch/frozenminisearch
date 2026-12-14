@@ -2,6 +2,7 @@
  * Heavy FlatScratch buffer boundary and state-transition qualification (F38-03).
  * Excluded from `pnpm test`; run via `pnpm test:fuzzysearch` or `vitest run dev/internal/`.
  */
+import { createHash } from 'node:crypto'
 import FrozenMiniSearch from '../../src/FrozenMiniSearch'
 
 function buildCorpus(count, multiField = false) {
@@ -17,6 +18,19 @@ function buildCorpus(count, multiField = false) {
   return docs
 }
 
+function resultsDigest(results) {
+  const hash = createHash('sha256')
+  hash.update(String(results.length))
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i]
+    const scoreStr = Object.is(r.score, -0) ? '-0' : String(r.score)
+    hash.update(
+      `\n${r.id}|${scoreStr}|${r.terms.join(',')}|${JSON.stringify(r.match)}`,
+    )
+  }
+  return hash.digest('hex')
+}
+
 function assertMatchesOracle(index, query, opts = {}) {
   const flat = index.search(query, opts)
   const classic = index.search({ queries: [query] }, opts)
@@ -27,6 +41,13 @@ function assertMatchesOracle(index, query, opts = {}) {
     expect(flat[i].terms).toEqual(classic[i].terms)
     expect(flat[i].match).toEqual(classic[i].match)
   }
+}
+
+function assertFullDigestMatchesOracle(index, query, opts = {}) {
+  const flat = index.search(query, opts)
+  const classic = index.search({ queries: [query] }, opts)
+  expect(flat.length).toBe(classic.length)
+  expect(resultsDigest(flat)).toBe(resultsDigest(classic))
 }
 
 describe('flatSearch scratch boundaries and state transitions', () => {
@@ -64,6 +85,20 @@ describe('flatSearch scratch boundaries and state transitions', () => {
       assertMatchesOracle(index, 'alpha alpha gamma', { limit: 10 })
       assertMatchesOracle(index, 'alp gam', { prefix: true, limit: 10 })
       assertMatchesOracle(index, 'rare', { fuzzy: 0.2, limit: 10 })
+
+      // Full-results SHA-256 digest beyond top-10 at key boundary sizes
+      if (
+        n === 513 ||
+        n === 16385 ||
+        n === 42291 ||
+        n === 65536 ||
+        n === 65537 ||
+        n === 131073
+      ) {
+        assertFullDigestMatchesOracle(index, 'alpha')
+        assertFullDigestMatchesOracle(index, 'alpha beta gamma')
+        assertFullDigestMatchesOracle(index, 'alpha alpha gamma')
+      }
 
       // 4. AND, AND_NOT, boostDocument, filter, matchInfo: false, matchIds, searchPage, autoSuggest
       assertMatchesOracle(index, 'alpha rare', { combineWith: 'AND' })
@@ -109,6 +144,7 @@ describe('flatSearch scratch boundaries and state transitions', () => {
         fields: ['f0', 'f1'],
         limit: 10,
       })
+      assertFullDigestMatchesOracle(index, 'alpha common', { fields: ['f0'] })
     }
   }, 60000)
 })

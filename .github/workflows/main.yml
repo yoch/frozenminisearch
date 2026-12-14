@@ -33,6 +33,10 @@ jobs:
       - name: Verify published package contents
         run: node scripts/verify-npm-pack.cjs
       - run: pnpm coverage
+      - name: Run flatSearch boundary tests (Node 24 and Bun AOT)
+        run: |
+          pnpm exec vitest run dev/internal/flatSearchBoundaries.test.js
+          bun test --aot --timeout=60000 dev/internal/flatSearchBoundaries.test.js
       - uses: actions/upload-artifact@v7
         with:
           name: runtime-bundles

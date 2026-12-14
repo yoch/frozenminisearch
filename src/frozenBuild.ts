@@ -38,6 +38,7 @@ export interface FrozenIndexBuilderHints {
 export class FrozenIndexBuilder<T> {
   private _options: IndexingOptions<T>
   private readonly _fieldIds: { [key: string]: number }
+  private readonly _fieldIdByIndex: Int32Array
   private readonly _fieldCount: number
   private readonly _termIndex: Map<string, number>
   private readonly _terms: string[]
@@ -63,8 +64,13 @@ export class FrozenIndexBuilder<T> {
   constructor(options: Options<T>, hints?: FrozenIndexBuilderHints) {
     this._options = resolveIndexingOptions(options)
     this._fieldIds = buildFieldIds(this._options.fields)
+    const configuredFields = this._options.fields
+    this._fieldIdByIndex = new Int32Array(configuredFields.length)
+    for (let i = 0; i < configuredFields.length; i++) {
+      this._fieldIdByIndex[i] = this._fieldIds[configuredFields[i]]
+    }
     this._fieldCount = Object.keys(this._fieldIds).length
-    this._hasDuplicateFields = this._fieldCount < this._options.fields.length
+    this._hasDuplicateFields = this._fieldCount < configuredFields.length
     this._termIndex = new Map()
     this._terms = []
     const estimatedDocs = hints?.estimatedDocumentCount ?? 0
@@ -160,7 +166,7 @@ export class FrozenIndexBuilder<T> {
             typeof fieldValue === 'string' && this._isDefaultStringify
               ? fieldValue
               : stringifyField(fieldValue, field)
-          const fieldId = this._fieldIds[field]
+          const fieldId = this._fieldIdByIndex[fIdx]
           const { fieldLength } = collectFieldTermFreqsFromFieldInto(
             this._fieldTermFreqScratch,
             this._rawTokenScratch,
@@ -217,7 +223,7 @@ export class FrozenIndexBuilder<T> {
         typeof fieldValue === 'string' && isDefaultStringify
           ? fieldValue
           : stringifyField(fieldValue, field)
-      const fieldId = this._fieldIds[field]
+      const fieldId = fIdx
 
       if (isDefaultTokProc) {
         const fieldLength = this._indexDefaultFieldText(

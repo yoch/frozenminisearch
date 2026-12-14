@@ -750,6 +750,205 @@ describe('sortRankIndices and topRankIndices', () => {
     )
   })
 
+  test('differential parity: new topRankIndices matches historical implementation across distributions, edge values, and NaN', () => {
+    // Verbatim historical single-loop implementation from docs/bun-aot @ bb0ffee
+    const historicalTopRankIndices = (scores, k) => {
+      const heap = new Int32Array(k)
+      if (k <= 0) return heap
+      const len = scores.length
+      let size = 0
+      let worstIdx = 0
+      let worstScore = 0
+      for (let entry = 0; entry < len; entry++) {
+        if (size < k) {
+          let i = size++
+          heap[i] = entry
+          const sEntry = scores[entry]
+          while (i > 0) {
+            const parent = (i - 1) >> 1
+            const pIdx = heap[parent]
+            const sParent = scores[pIdx]
+            if (!(sParent > sEntry || (sParent === sEntry && pIdx < entry)))
+              break
+            heap[i] = pIdx
+            heap[parent] = entry
+            i = parent
+          }
+          if (size === k) {
+            worstIdx = heap[0]
+            worstScore = scores[worstIdx]
+          }
+        } else {
+          const sEntry = scores[entry]
+          if (
+            sEntry > worstScore ||
+            (sEntry === worstScore && entry < worstIdx)
+          ) {
+            heap[0] = entry
+            let i = 0
+            for (;;) {
+              const left = (i << 1) + 1
+              if (left >= size) break
+              const right = left + 1
+              let worst = left
+              let wIdx = heap[left]
+              let wScore = scores[wIdx]
+              if (right < size) {
+                const rIdx = heap[right]
+                const rScore = scores[rIdx]
+                if (wScore > rScore || (wScore === rScore && wIdx < rIdx)) {
+                  worst = right
+                  wIdx = rIdx
+                  wScore = rScore
+                }
+              }
+              if (!(sEntry > wScore || (sEntry === wScore && entry < wIdx)))
+                break
+              heap[i] = wIdx
+              heap[worst] = entry
+              i = worst
+            }
+            worstIdx = heap[0]
+            worstScore = scores[worstIdx]
+          }
+        }
+      }
+      for (let end = size - 1; end > 0; end--) {
+        const moved = heap[end]
+        heap[end] = heap[0]
+        heap[0] = moved
+        const sMoved = scores[moved]
+        let i = 0
+        for (;;) {
+          const left = (i << 1) + 1
+          if (left >= end) break
+          const right = left + 1
+          let worst = left
+          let wIdx = heap[left]
+          let wScore = scores[wIdx]
+          if (right < end) {
+            const rIdx = heap[right]
+            const rScore = scores[rIdx]
+            if (wScore > rScore || (wScore === rScore && wIdx < rIdx)) {
+              worst = right
+              wIdx = rIdx
+              wScore = rScore
+            }
+          }
+          if (!(sMoved > wScore || (sMoved === wScore && moved < wIdx))) break
+          heap[i] = wIdx
+          heap[worst] = moved
+          i = worst
+        }
+      }
+      return heap
+    }
+
+    const ascending = Float64Array.from({ length: 64 }, (_, i) => i * 0.25)
+    const descending = Float64Array.from(
+      { length: 64 },
+      (_, i) => (64 - i) * 0.25,
+    )
+    const allEqual = new Float64Array(64).fill(42)
+    const signedAndInf = new Float64Array([
+      -0,
+      0,
+      Number.NEGATIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+      -1,
+      1,
+      Number.POSITIVE_INFINITY,
+      -0,
+      0,
+      Number.NEGATIVE_INFINITY,
+      0.5,
+      -0.5,
+      1,
+      1,
+      -0,
+      0,
+    ])
+    const orderedDistributions = [
+      new Float64Array(0),
+      new Float64Array([7]),
+      makeScores(64, 1001, 0),
+      makeScores(64, 2002, 4),
+      makeScores(128, 3003, 2),
+      ascending,
+      descending,
+      allEqual,
+      signedAndInf,
+    ]
+
+    for (const scores of orderedDistributions) {
+      const all = Int32Array.from({ length: scores.length }, (_, i) => i)
+      const ref = refSort(scores, all)
+      const ks = [
+        0,
+        1,
+        2,
+        3,
+        7,
+        10,
+        16,
+        17,
+        32,
+        scores.length - 1,
+        scores.length,
+        scores.length + 3,
+      ]
+      for (const k of ks) {
+        if (k < 0) continue
+        const actual = Array.from(topRankIndices(scores, k))
+        const hist = Array.from(historicalTopRankIndices(scores, k))
+        expect(actual).toEqual(hist)
+        // Strict ranking contract applies for 0 <= k <= scores.length on total-order scores
+        if (k <= scores.length) {
+          expect(actual).toEqual(ref.slice(0, k))
+        }
+      }
+    }
+
+    // Separate historical parity check for NaN-containing arrays (NaN breaks total order,
+    // so we check exact parity with the historical implementation rather than refSort).
+    const withNaN = [
+      new Float64Array([
+        Number.NaN,
+        1,
+        2,
+        Number.NaN,
+        0,
+        -0,
+        Number.POSITIVE_INFINITY,
+        Number.NEGATIVE_INFINITY,
+        3,
+        Number.NaN,
+        2,
+        1,
+      ]),
+      new Float64Array([
+        1,
+        2,
+        3,
+        Number.NaN,
+        4,
+        5,
+        Number.NaN,
+        Number.NaN,
+        6,
+        2,
+      ]),
+      new Float64Array(16).fill(Number.NaN),
+    ]
+    for (const scores of withNaN) {
+      for (const k of [0, 1, 2, 4, 7, scores.length, scores.length + 2]) {
+        expect(Array.from(topRankIndices(scores, k))).toEqual(
+          Array.from(historicalTopRankIndices(scores, k)),
+        )
+      }
+    }
+  })
+
   test('sortRankIndices handles already-sorted scores and ties in O(n) without losing order', () => {
     const scores = new Float64Array(64)
     for (let i = 0; i < 64; i++) scores[i] = 100 - Math.floor(i / 4)

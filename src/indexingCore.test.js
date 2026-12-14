@@ -237,4 +237,35 @@ describe('indexingCore default tokenizer', () => {
     })
     expect(index.search('w0').map((r) => r.id)).toEqual([1])
   })
+
+  test('builder maps both distinct and interleaved duplicate fields to stable fieldIds', () => {
+    const docs = [
+      { id: 1, a: 'alpha', b: 'beta', c: 'gamma' },
+      { id: 2, a: 'delta', b: 'alpha', c: 'beta' },
+    ]
+    const distinct = FrozenMiniSearch.fromDocuments(docs, {
+      fields: ['b', 'a', 'c'],
+    })
+    expect(
+      distinct.search('alpha', { fields: ['a'] }).map((r) => r.id),
+    ).toEqual([1])
+    expect(
+      distinct.search('alpha', { fields: ['b'] }).map((r) => r.id),
+    ).toEqual([2])
+    expect(
+      distinct.search('gamma', { fields: ['c'] }).map((r) => r.id),
+    ).toEqual([1])
+
+    const dup = FrozenMiniSearch.fromDocuments(docs, {
+      fields: ['b', 'a', 'b', 'c', 'a'],
+    })
+    const dupA = dup.search('alpha', { fields: ['a'] })
+    const dupB = dup.search('alpha', { fields: ['b'] })
+    expect(dupA.map((r) => r.id)).toEqual([1])
+    expect(dupB.map((r) => r.id)).toEqual([2])
+    expect(dup.search('gamma', { fields: ['c'] }).map((r) => r.id)).toEqual([1])
+    expect(dupA[0].score).toBeGreaterThan(
+      distinct.search('alpha', { fields: ['a'] })[0].score,
+    )
+  })
 })

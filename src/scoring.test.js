@@ -712,6 +712,44 @@ describe('sortRankIndices and topRankIndices', () => {
     },
   )
 
+  test('topRankIndices handles k = 0, k >= scores.length, empty scores, and signed-zero / Infinity ties', () => {
+    expect(Array.from(topRankIndices(new Float64Array([1, 2, 3]), 0))).toEqual(
+      [],
+    )
+    expect(Array.from(topRankIndices(new Float64Array(0), 0))).toEqual([])
+    expect(Array.from(topRankIndices(new Float64Array(0), 3))).toEqual([
+      0, 0, 0,
+    ])
+
+    const small = new Float64Array([1, 3, 2, 3])
+    expect(Array.from(topRankIndices(small, 4))).toEqual([1, 3, 2, 0])
+    expect(Array.from(topRankIndices(small, 6)).slice(0, 4)).toEqual([
+      1, 3, 2, 0,
+    ])
+
+    const special = new Float64Array([
+      -0,
+      0,
+      Number.NEGATIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+      -0,
+      0,
+      1,
+    ])
+    const all = Int32Array.from({ length: special.length }, (_, i) => i)
+    expect(Array.from(topRankIndices(special, 5))).toEqual(
+      refSort(special, all).slice(0, 5),
+    )
+
+    // Large heavily-tied array (realistic BM25 distribution)
+    const large = makeScores(2000, 999, 12)
+    const allLarge = Int32Array.from({ length: large.length }, (_, i) => i)
+    expect(Array.from(topRankIndices(large, 10))).toEqual(
+      refSort(large, allLarge).slice(0, 10),
+    )
+  })
+
   test('sortRankIndices handles already-sorted scores and ties in O(n) without losing order', () => {
     const scores = new Float64Array(64)
     for (let i = 0; i < 64; i++) scores[i] = 100 - Math.floor(i / 4)

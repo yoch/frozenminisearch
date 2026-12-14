@@ -38,7 +38,7 @@ export interface FrozenIndexBuilderHints {
 export class FrozenIndexBuilder<T> {
   private _options: IndexingOptions<T>
   private readonly _fieldIds: { [key: string]: number }
-  private readonly _fieldIdByIndex: Int32Array
+  private readonly _fieldIdByIndex: Int32Array | null
   private readonly _fieldCount: number
   private readonly _termIndex: Map<string, number>
   private readonly _terms: string[]
@@ -63,14 +63,22 @@ export class FrozenIndexBuilder<T> {
 
   constructor(options: Options<T>, hints?: FrozenIndexBuilderHints) {
     this._options = resolveIndexingOptions(options)
-    this._fieldIds = buildFieldIds(this._options.fields)
-    const configuredFields = this._options.fields
-    this._fieldIdByIndex = new Int32Array(configuredFields.length)
-    for (let i = 0; i < configuredFields.length; i++) {
-      this._fieldIdByIndex[i] = this._fieldIds[configuredFields[i]]
-    }
+    // Snapshot the configured fields array so later caller mutations cannot desync
+    // positional field indices (`fIdx` / `_fieldIdByIndex`) from `_fieldIds`.
+    const configuredFields = this._options.fields.slice()
+    this._options.fields = configuredFields
+    this._fieldIds = buildFieldIds(configuredFields)
     this._fieldCount = Object.keys(this._fieldIds).length
     this._hasDuplicateFields = this._fieldCount < configuredFields.length
+    if (this._hasDuplicateFields) {
+      const fieldIdByIndex = new Int32Array(configuredFields.length)
+      for (let i = 0; i < configuredFields.length; i++) {
+        fieldIdByIndex[i] = this._fieldIds[configuredFields[i]]
+      }
+      this._fieldIdByIndex = fieldIdByIndex
+    } else {
+      this._fieldIdByIndex = null
+    }
     this._termIndex = new Map()
     this._terms = []
     const estimatedDocs = hints?.estimatedDocumentCount ?? 0
@@ -156,6 +164,7 @@ export class FrozenIndexBuilder<T> {
       document,
     )
     if (this._hasDuplicateFields) {
+      const fieldIdByIndex = this._fieldIdByIndex!
       const perFieldFreqs = new Map<number, Map<string, number>>()
       try {
         for (let fIdx = 0; fIdx < fields.length; fIdx++) {
@@ -166,7 +175,7 @@ export class FrozenIndexBuilder<T> {
             typeof fieldValue === 'string' && this._isDefaultStringify
               ? fieldValue
               : stringifyField(fieldValue, field)
-          const fieldId = this._fieldIdByIndex[fIdx]
+          const fieldId = fieldIdByIndex[fIdx]
           const { fieldLength } = collectFieldTermFreqsFromFieldInto(
             this._fieldTermFreqScratch,
             this._rawTokenScratch,

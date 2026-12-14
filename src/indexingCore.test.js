@@ -2,7 +2,10 @@ import {
   defaultFrozenLoadOptions,
   SPACE_OR_PUNCTUATION,
 } from './searchDefaults'
-import FrozenMiniSearch from './FrozenMiniSearch'
+import FrozenMiniSearch, {
+  createFrozenIndexBuilder,
+  freezeFrozenIndexBuilder,
+} from './index'
 import {
   collectFieldTermFreqsFromFieldInto,
   isDefaultTokenize,
@@ -267,5 +270,88 @@ describe('indexingCore default tokenizer', () => {
     expect(dupA[0].score).toBeGreaterThan(
       distinct.search('alpha', { fields: ['a'] })[0].score,
     )
+  })
+
+  test('mutating options.fields after createFrozenIndexBuilder does not desync fieldIds', () => {
+    // Distinct fields reversed after construction (F39-01)
+    const distinctFields = ['title', 'body']
+    const b1 = createFrozenIndexBuilder({ fields: distinctFields })
+    distinctFields.reverse()
+    b1.add({ id: 1, title: 'alpha', body: 'beta' })
+    const idx1 = freezeFrozenIndexBuilder(b1)
+    expect(
+      idx1.search('alpha', { fields: ['title'] }).map((r) => r.id),
+    ).toEqual([1])
+    expect(idx1.search('alpha', { fields: ['body'] }).map((r) => r.id)).toEqual(
+      [],
+    )
+    expect(idx1.search('alpha')[0].match).toEqual({ alpha: ['title'] })
+
+    // Duplicate fields reversed after construction (asymmetric duplicate layout)
+    const dupFields = ['title', 'body', 'body']
+    const b2 = createFrozenIndexBuilder({ fields: dupFields })
+    dupFields.reverse()
+    b2.add({ id: 1, title: 'alpha', body: 'beta' })
+    const idx2 = freezeFrozenIndexBuilder(b2)
+    expect(
+      idx2.search('alpha', { fields: ['title'] }).map((r) => r.id),
+    ).toEqual([1])
+    expect(idx2.search('alpha', { fields: ['body'] }).map((r) => r.id)).toEqual(
+      [],
+    )
+    expect(idx2.search('beta', { fields: ['body'] }).map((r) => r.id)).toEqual([
+      1,
+    ])
+
+    // Appending an extra field after construction does not corrupt postings
+    const pushedFields = ['title', 'body']
+    const b3 = createFrozenIndexBuilder({ fields: pushedFields })
+    pushedFields.push('extra')
+    b3.add({ id: 1, title: 'alpha', body: 'beta', extra: 'gamma' })
+    const idx3 = freezeFrozenIndexBuilder(b3)
+    expect(
+      idx3.search('alpha', { fields: ['title'] }).map((r) => r.id),
+    ).toEqual([1])
+    expect(idx3.search('gamma')).toEqual([])
+  })
+
+  test('builder matches across numeric string field names, absent fields, custom callbacks, and acquisition paths', async () => {
+    const docs = [
+      { id: 1, 10: 'alpha', 2: 'beta', 0: 'gamma', extra: 'x' },
+      { id: 2, 10: 'delta', 0: 'alpha' }, // '2' absent
+      { id: 3, 2: 'ALPHA beta', 10: null }, // '0' absent, '10' null
+    ]
+    for (const fields of [
+      ['10', '2', '0'],
+      ['10', '2', '10', '0', '2'],
+    ]) {
+      const opts = {
+        fields,
+        storeFields: ['10', '2'],
+        extractField: (doc, name) => doc[name],
+        tokenize: (text) => text.split(/\s+/),
+        processTerm: (term) => term.toLowerCase(),
+      }
+      const fromDocs = FrozenMiniSearch.fromDocuments(docs, opts)
+      const builder = createFrozenIndexBuilder(opts)
+      for (const d of docs) builder.add(d)
+      const fromBuilder = freezeFrozenIndexBuilder(builder)
+      async function* stream() {
+        for (const d of docs) yield d
+      }
+      const fromAsync = await FrozenMiniSearch.fromAsyncIterable(stream(), opts)
+
+      expect(JSON.stringify(fromBuilder)).toBe(JSON.stringify(fromDocs))
+      expect(JSON.stringify(fromAsync)).toBe(JSON.stringify(fromDocs))
+      for (const q of ['alpha', 'beta', 'gamma', 'delta']) {
+        expect(fromBuilder.search(q)).toEqual(fromDocs.search(q))
+        expect(fromAsync.search(q)).toEqual(fromDocs.search(q))
+        for (const f of ['10', '2', '0']) {
+          expect(fromBuilder.search(q, { fields: [f] })).toEqual(
+            fromDocs.search(q, { fields: [f] }),
+          )
+        }
+      }
+    }
   })
 })

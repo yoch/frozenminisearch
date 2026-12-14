@@ -1457,5 +1457,92 @@ describe('audit regression suite: flatSearch, storedFields, wire validation, and
       )
       expect(relMultiUndefToJson.getStoredFields(1)).toBeUndefined()
     })
+
+    test('direct single-field exact and OR fast paths + lazy spec scratch match classic oracle', () => {
+      // Multi-field index queried with a single-field projection exercises fieldCount > 1
+      // in both scoreSingleExactTermFast and scoreDirectOrSingleField.
+      const multiDocs = Array.from({ length: 1200 }, (_, i) => ({
+        id: i,
+        title: i % 5 === 0 ? 'alpha gamma' : 'other',
+        body:
+          i % 2 === 0
+            ? i % 3 === 0
+              ? 'alpha beta delta'
+              : 'alpha epsilon'
+            : i % 7 === 0
+              ? 'beta zeta'
+              : 'delta theta',
+      }))
+      const fzMulti = FrozenMiniSearch.fromDocuments(multiDocs, {
+        fields: ['title', 'body'],
+        storeFields: ['title'],
+      })
+
+      // Single-field index > INITIAL_MATCH_CAP where multi-term OR hits matchCap growth & nextId clamping
+      const singleDocs = Array.from({ length: 2048 }, (_, i) => ({
+        id: i,
+        t:
+          i % 3 === 0
+            ? 'alpha beta gamma'
+            : i % 2 === 0
+              ? 'alpha delta'
+              : 'beta gamma',
+      }))
+      const fzSingle = FrozenMiniSearch.fromDocuments(singleDocs, {
+        fields: ['t'],
+        storeFields: ['t'],
+      })
+
+      const checkParity = (index, query, opts = {}) => {
+        const flat = index.search(query, opts)
+        const classic = index.search({ queries: [query] }, opts)
+        expect(flat).toEqual(classic)
+      }
+
+      // 1. Single-field exact (numFields === 1, fieldCount === 1 and fieldCount > 1)
+      checkParity(fzSingle, 'alpha')
+      checkParity(fzSingle, 'alpha', { limit: 10 })
+      checkParity(fzSingle, 'alpha', { matchInfo: false })
+      checkParity(fzMulti, 'alpha', { fields: ['body'] })
+      checkParity(fzMulti, 'alpha', { fields: ['body'], limit: 10 })
+
+      // 2. Direct single-field multi-term OR: normal, first term missing, fieldCount > 1, large overlap
+      checkParity(fzSingle, 'alpha beta gamma')
+      checkParity(fzSingle, 'alpha beta gamma', { limit: 10 })
+      checkParity(fzSingle, 'missing alpha beta')
+      checkParity(fzSingle, 'missing1 missing2 gamma')
+      checkParity(fzMulti, 'alpha beta delta', { fields: ['body'] })
+      checkParity(fzMulti, 'missing beta zeta', { fields: ['body'], limit: 15 })
+
+      // 3. Duplicate terms & mixed exact/prefix (must fall back cleanly to general path and grow specCap lazily)
+      checkParity(fzSingle, 'alpha alpha beta')
+      checkParity(fzSingle, 'alpha gam', {
+        prefix: (term) => term === 'gam',
+      })
+      checkParity(fzSingle, 'alph', { prefix: true })
+      checkParity(fzSingle, 'alpha', { fuzzy: 0.2 })
+      checkParity(fzMulti, 'alpha beta', { fields: ['title', 'body'] })
+      checkParity(fzSingle, 'alpha beta', { combineWith: 'AND_NOT' })
+      checkParity(fzSingle, 'alpha gam', {
+        combineWith: 'AND_NOT',
+        prefix: true,
+      })
+
+      // 4. Unsigned 32-bit fieldLength (>= 2^31) on direct multi-term OR
+      const flSnap = FrozenMiniSearch.fromDocuments(
+        [
+          { id: 1, t: 'alpha beta' },
+          { id: 2, t: 'beta' },
+        ],
+        { fields: ['t'] },
+      ).toJSON()
+      flSnap.fieldLength['0'] = [0x80000000]
+      flSnap.fieldLength['1'] = [0x80000000]
+      flSnap.averageFieldLength = [0x80000000]
+      const fzBigFlOr = FrozenMiniSearch.fromJSON(JSON.stringify(flSnap), {
+        fields: ['t'],
+      })
+      checkParity(fzBigFlOr, 'alpha beta')
+    })
   })
 })

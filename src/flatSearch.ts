@@ -30,7 +30,8 @@ import {
 } from './storedFieldsLayout'
 
 const INITIAL_MATCH_CAP = 512
-const RETAINED_MATCH_CAP = 16384
+const RETAINED_MATCH_CAP = 65536
+const RETAINED_SPEC_CAP = 16384
 const RETAINED_HIT_CAP = 32768
 const MAX_SCRATCH_DOCS = 131072
 
@@ -43,13 +44,15 @@ class FlatScratch {
   matchedDocs = new Int32Array(INITIAL_MATCH_CAP)
   scores = new Float64Array(INITIAL_MATCH_CAP)
   matchBits = new Int32Array(INITIAL_MATCH_CAP)
-  specScores = new Float64Array(INITIAL_MATCH_CAP)
-  posFirstSpec = new Int32Array(INITIAL_MATCH_CAP)
-  posLastSpec = new Int32Array(INITIAL_MATCH_CAP)
   posTermCount = new Int32Array(INITIAL_MATCH_CAP)
   posTermMask = new Int32Array(INITIAL_MATCH_CAP)
-  posHitHead = new Int32Array(INITIAL_MATCH_CAP)
-  specTouchedPos = new Int32Array(INITIAL_MATCH_CAP)
+
+  specCap = 0
+  specScores = new Float64Array(0)
+  posFirstSpec = new Int32Array(0)
+  posLastSpec = new Int32Array(0)
+  posHitHead = new Int32Array(0)
+  specTouchedPos = new Int32Array(0)
 
   hitCap = 0
   hitUsed = 0
@@ -90,8 +93,8 @@ function releaseScratch(scratch: FlatScratch, isShared: boolean): void {
   if (!isShared) return
   sharedScratchInUse = false
   // Retain `matchedDocs` up to MAX_SCRATCH_DOCS (<= 512 KiB) alongside `stamp`/`docToPos`
-  // so repeated large `matchIds` queries avoid reallocating, while releasing the 8 scoring
-  // buffers above RETAINED_MATCH_CAP.
+  // so repeated large `matchIds` queries avoid reallocating, while releasing core scoring
+  // buffers above RETAINED_MATCH_CAP and extra spec/hit-head buffers above RETAINED_SPEC_CAP.
   if (
     scratch.matchCap > RETAINED_MATCH_CAP ||
     scratch.matchedDocs.length > MAX_SCRATCH_DOCS
@@ -102,11 +105,14 @@ function releaseScratch(scratch: FlatScratch, isShared: boolean): void {
     }
     scratch.scores = new Float64Array(0)
     scratch.matchBits = new Int32Array(0)
+    scratch.posTermCount = new Int32Array(0)
+    scratch.posTermMask = new Int32Array(0)
+  }
+  if (scratch.specCap > RETAINED_SPEC_CAP) {
+    scratch.specCap = 0
     scratch.specScores = new Float64Array(0)
     scratch.posFirstSpec = new Int32Array(0)
     scratch.posLastSpec = new Int32Array(0)
-    scratch.posTermCount = new Int32Array(0)
-    scratch.posTermMask = new Int32Array(0)
     scratch.posHitHead = new Int32Array(0)
     scratch.specTouchedPos = new Int32Array(0)
   }
@@ -127,32 +133,56 @@ function growMatchedDocs(s: FlatScratch, minCap: number): void {
   s.matchedDocs = next
 }
 
-function growMatchArrays(s: FlatScratch, minCap: number): void {
-  let cap = s.matchCap || INITIAL_MATCH_CAP
-  while (cap < minCap) cap *= 2
+function nextMatchCap(cur: number, minCap: number, maxDocs: number): number {
+  const target = maxDocs > 0 && minCap > maxDocs ? maxDocs : minCap
+  let cap = cur || INITIAL_MATCH_CAP
+  while (cap < target) cap *= 2
+  return maxDocs > 0 && cap > maxDocs ? maxDocs : cap
+}
+
+function growI32(old: Int32Array, cap: number) {
+  const next = new Int32Array(cap)
+  if (old.length > 0) next.set(old)
+  return next
+}
+
+function growF64(old: Float64Array, cap: number) {
+  const next = new Float64Array(cap)
+  if (old.length > 0) next.set(old)
+  return next
+}
+
+function growCoreMatchArrays(
+  s: FlatScratch,
+  minCap: number,
+  maxDocs: number,
+): void {
+  const cap = nextMatchCap(s.matchCap, minCap, maxDocs)
+  if (cap <= s.matchCap) return
   s.matchCap = cap
-  const growI32 = (old: Int32Array) => {
-    const next = new Int32Array(cap)
-    next.set(old)
-    return next
-  }
-  const growF64 = (old: Float64Array) => {
-    const next = new Float64Array(cap)
-    next.set(old)
-    return next
-  }
   if (s.matchedDocs.length < cap) {
-    s.matchedDocs = growI32(s.matchedDocs)
+    s.matchedDocs = growI32(s.matchedDocs, cap)
   }
-  s.scores = growF64(s.scores)
-  s.matchBits = growI32(s.matchBits)
-  s.posHitHead = growI32(s.posHitHead)
-  s.specScores = growF64(s.specScores)
-  s.posFirstSpec = growI32(s.posFirstSpec)
-  s.posLastSpec = growI32(s.posLastSpec)
-  s.posTermCount = growI32(s.posTermCount)
-  s.posTermMask = growI32(s.posTermMask)
-  s.specTouchedPos = growI32(s.specTouchedPos)
+  s.scores = growF64(s.scores, cap)
+  s.matchBits = growI32(s.matchBits, cap)
+  s.posTermCount = growI32(s.posTermCount, cap)
+  s.posTermMask = growI32(s.posTermMask, cap)
+}
+
+function growMatchArrays(
+  s: FlatScratch,
+  minCap: number,
+  maxDocs: number,
+): void {
+  growCoreMatchArrays(s, minCap, maxDocs)
+  const cap = nextMatchCap(s.specCap, minCap, maxDocs)
+  if (cap <= s.specCap) return
+  s.specCap = cap
+  s.posHitHead = growI32(s.posHitHead, cap)
+  s.specScores = growF64(s.specScores, cap)
+  s.posFirstSpec = growI32(s.posFirstSpec, cap)
+  s.posLastSpec = growI32(s.posLastSpec, cap)
+  s.specTouchedPos = growI32(s.specTouchedPos, cap)
 }
 
 function ensureHitPool(s: FlatScratch, minCap: number): void {
@@ -489,7 +519,7 @@ function scoreSingleExactTermFast(
   oneMinusB: number,
   gen: number,
 ): number {
-  const { postings, fieldLengthMatrix, fieldCount, documentCount } = ctx
+  const { postings, fieldLengthMatrix, fieldCount, documentCount, nextId } = ctx
   const allDocIds = postings.allDocIds
   const allFreqs = postings.allFreqs
   const offsetsArr =
@@ -509,8 +539,9 @@ function scoreSingleExactTermFast(
     const off = offsetsArr[slot]
     const len = lengthsArr[slot]
     const end = off + len
-    if (matchedCount + len > scratch.matchCap) {
-      growMatchArrays(scratch, matchedCount + len)
+    const needed = matchedCount + len
+    if (needed > scratch.matchCap && scratch.matchCap < nextId) {
+      growCoreMatchArrays(scratch, needed, nextId)
     }
     const scores = scratch.scores
     const matchedDocs = scratch.matchedDocs
@@ -519,21 +550,16 @@ function scoreSingleExactTermFast(
     const factor = termBoost * fields.boosts[f]
     const fBOverAvg = fields.bOverAvg[f]
     const mBit = 1 << f
+    const safeEnd = end <= allDocIds.length && end <= allFreqs.length ? end : 0
 
-    if (
-      allDocIds instanceof Uint16Array &&
-      allFreqs instanceof Uint8Array &&
-      fieldLengthMatrix instanceof Uint16Array
-    ) {
-      if (firstPopulated) {
-        firstPopulated = false
-        for (let i = off; i < end; i++) {
-          const docId = allDocIds[i]
-          const tf = allFreqs[i]
-          const fl = fieldLengthMatrix[docId * fieldCount + fid]
+    if (numFields === 1) {
+      // Single-field exact search: each doc appears once and nothing reads `stamp` or `docToPos` afterwards.
+      if (fieldCount === 1) {
+        for (let i = off; i < safeEnd; i++) {
+          const docId = allDocIds[i] | 0
+          const tf = allFreqs[i] | 0
+          const fl = fieldLengthMatrix[docId] >>> 0
           const pos = matchedCount++
-          stamp[docId] = gen
-          docToPos[docId] = pos
           matchedDocs[pos] = docId
           scores[pos] =
             factor *
@@ -542,34 +568,25 @@ function scoreSingleExactTermFast(
           matchBits[pos] = mBit
         }
       } else {
-        for (let i = off; i < end; i++) {
-          const docId = allDocIds[i]
-          const tf = allFreqs[i]
-          const fl = fieldLengthMatrix[docId * fieldCount + fid]
-          const s =
+        for (let i = off; i < safeEnd; i++) {
+          const docId = allDocIds[i] | 0
+          const tf = allFreqs[i] | 0
+          const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
+          const pos = matchedCount++
+          matchedDocs[pos] = docId
+          scores[pos] =
             factor *
             (idf *
               (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
-          if (stamp[docId] === gen) {
-            const pos = docToPos[docId]
-            scores[pos] += s
-            matchBits[pos] |= mBit
-          } else {
-            const pos = matchedCount++
-            stamp[docId] = gen
-            docToPos[docId] = pos
-            matchedDocs[pos] = docId
-            scores[pos] = s
-            matchBits[pos] = mBit
-          }
+          matchBits[pos] = mBit
         }
       }
     } else if (firstPopulated) {
       firstPopulated = false
-      for (let i = off; i < end; i++) {
-        const docId = allDocIds[i]
-        const tf = allFreqs[i]
-        const fl = fieldLengthMatrix[docId * fieldCount + fid]
+      for (let i = off; i < safeEnd; i++) {
+        const docId = allDocIds[i] | 0
+        const tf = allFreqs[i] | 0
+        const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
         const pos = matchedCount++
         stamp[docId] = gen
         docToPos[docId] = pos
@@ -580,10 +597,10 @@ function scoreSingleExactTermFast(
         matchBits[pos] = mBit
       }
     } else {
-      for (let i = off; i < end; i++) {
-        const docId = allDocIds[i]
-        const tf = allFreqs[i]
-        const fl = fieldLengthMatrix[docId * fieldCount + fid]
+      for (let i = off; i < safeEnd; i++) {
+        const docId = allDocIds[i] | 0
+        const tf = allFreqs[i] | 0
+        const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
         const s =
           factor *
           (idf * (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
@@ -597,6 +614,161 @@ function scoreSingleExactTermFast(
           docToPos[docId] = pos
           matchedDocs[pos] = docId
           scores[pos] = s
+          matchBits[pos] = mBit
+        }
+      }
+    }
+  }
+  return matchedCount
+}
+
+/**
+ * Direct-to-`scores` fast path for single-field multi-term OR queries where every spec has
+ * at most one derived term (all exact, distinct specs, bitmask match, no `boostDocument`).
+ * Because each doc is visited at most once per spec, adding directly into `scores[pos]`
+ * preserves IEEE-754 per-spec addition order while avoiding `specScores`, `specTouchedPos`,
+ * and the per-spec flush pass.
+ */
+function scoreDirectOrSingleField(
+  ctx: FlatSearchContext,
+  scratch: FlatScratch,
+  scoreSpecsCount: number,
+  specDerivedStart: Int32Array,
+  derivedTerms: readonly DerivedTerm[],
+  specs: readonly { termBoost: number }[],
+  uniqueTermIdx: Int32Array,
+  fields: ActiveFields,
+  k: number,
+  dParam: number,
+  k1: number,
+  oneMinusB: number,
+  scoreGen: number,
+): number {
+  const { postings, fieldLengthMatrix, fieldCount, documentCount, nextId } = ctx
+  const allDocIds = postings.allDocIds
+  const allFreqs = postings.allFreqs
+  const offsetsArr =
+    postings.layout === 'dense' ? postings.denseOffsets : postings.sparseOffsets
+  const lengthsArr =
+    postings.layout === 'dense' ? postings.denseLengths : postings.sparseLengths
+  const fid = fields.ids[0]
+  const fBoost = fields.boosts[0]
+  const fBOverAvg = fields.bOverAvg[0]
+  const stamp = scratch.stamp
+  const docToPos = scratch.docToPos
+  let matchedCount = 0
+
+  for (let s = 0; s < scoreSpecsCount; s++) {
+    const dStart = specDerivedStart[s]
+    if (dStart === specDerivedStart[s + 1]) continue
+    const dt = derivedTerms[dStart]
+    const slot = findPostingSlice(postings, dt.ti, fid)
+    if (slot < 0) continue
+    const off = offsetsArr[slot]
+    const len = lengthsArr[slot]
+    const end = off + len
+    const needed = matchedCount + len
+    if (needed > scratch.matchCap && scratch.matchCap < nextId) {
+      growCoreMatchArrays(scratch, needed, nextId)
+    }
+    const matchedDocs = scratch.matchedDocs
+    const scores = scratch.scores
+    const matchBits = scratch.matchBits
+    const posTermCount = scratch.posTermCount
+    const posTermMask = scratch.posTermMask
+    const idf = bm25Idf(len, documentCount)
+    const factor = dt.weight * specs[s].termBoost * fBoost
+    const uBit = 1 << uniqueTermIdx[s]
+    const mBit = 1 << s
+    const safeEnd = end <= allDocIds.length && end <= allFreqs.length ? end : 0
+
+    if (fieldCount === 1) {
+      if (matchedCount === 0) {
+        for (let i = off; i < safeEnd; i++) {
+          const docId = allDocIds[i] | 0
+          const tf = allFreqs[i] | 0
+          const fl = fieldLengthMatrix[docId] >>> 0
+          const pos = matchedCount++
+          stamp[docId] = scoreGen
+          docToPos[docId] = pos
+          matchedDocs[pos] = docId
+          scores[pos] =
+            factor *
+            (idf *
+              (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+          posTermCount[pos] = 1
+          posTermMask[pos] = uBit
+          matchBits[pos] = mBit
+        }
+      } else {
+        for (let i = off; i < safeEnd; i++) {
+          const docId = allDocIds[i] | 0
+          const tf = allFreqs[i] | 0
+          const fl = fieldLengthMatrix[docId] >>> 0
+          const weighted =
+            factor *
+            (idf *
+              (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+          if (stamp[docId] === scoreGen) {
+            const pos = docToPos[docId]
+            scores[pos] += weighted
+            if ((posTermMask[pos] & uBit) === 0) {
+              posTermMask[pos] |= uBit
+              posTermCount[pos]++
+            }
+            matchBits[pos] |= mBit
+          } else {
+            const pos = matchedCount++
+            stamp[docId] = scoreGen
+            docToPos[docId] = pos
+            matchedDocs[pos] = docId
+            scores[pos] = weighted
+            posTermCount[pos] = 1
+            posTermMask[pos] = uBit
+            matchBits[pos] = mBit
+          }
+        }
+      }
+    } else if (matchedCount === 0) {
+      for (let i = off; i < safeEnd; i++) {
+        const docId = allDocIds[i] | 0
+        const tf = allFreqs[i] | 0
+        const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
+        const pos = matchedCount++
+        stamp[docId] = scoreGen
+        docToPos[docId] = pos
+        matchedDocs[pos] = docId
+        scores[pos] =
+          factor *
+          (idf * (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+        posTermCount[pos] = 1
+        posTermMask[pos] = uBit
+        matchBits[pos] = mBit
+      }
+    } else {
+      for (let i = off; i < safeEnd; i++) {
+        const docId = allDocIds[i] | 0
+        const tf = allFreqs[i] | 0
+        const fl = fieldLengthMatrix[docId * fieldCount + fid] >>> 0
+        const weighted =
+          factor *
+          (idf * (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+        if (stamp[docId] === scoreGen) {
+          const pos = docToPos[docId]
+          scores[pos] += weighted
+          if ((posTermMask[pos] & uBit) === 0) {
+            posTermMask[pos] |= uBit
+            posTermCount[pos]++
+          }
+          matchBits[pos] |= mBit
+        } else {
+          const pos = matchedCount++
+          stamp[docId] = scoreGen
+          docToPos[docId] = pos
+          matchedDocs[pos] = docId
+          scores[pos] = weighted
+          posTermCount[pos] = 1
+          posTermMask[pos] = uBit
           matchBits[pos] = mBit
         }
       }
@@ -672,7 +844,7 @@ function executeFlatStringQuery(
     }
     const { k, b, d: dParam } = options.bm25
     fillBOverAvg(fields, ctx.avgFieldLength, b)
-    const gen = reserveGens(scratch, 1)
+    const gen = numFields > 1 ? reserveGens(scratch, 1) : 0
     const matchedCount = scoreSingleExactTermFast(
       ctx,
       scratch,
@@ -878,11 +1050,6 @@ function executeFlatStringQuery(
     uniqueTermCount <= 31 && uniqueTermCount === scoreSpecsCount
   const extraTermSets: Set<number>[] | null = useBitTermMask ? null : []
 
-  if (trackMatch) {
-    scratch.hitUsed = 0
-    ensureHitPool(scratch, 1024)
-  }
-
   const { postings, fieldLengthMatrix, fieldCount, documentCount } = ctx
   const allDocIds = postings.allDocIds
   const allFreqs = postings.allFreqs
@@ -909,11 +1076,34 @@ function executeFlatStringQuery(
     scoreSpecsCount * numFields <= 31
   const needHitPool = trackMatch && !useBitMatch
 
+  if (needHitPool) {
+    scratch.hitUsed = 0
+    ensureHitPool(scratch, 1024)
+  }
+
+  let useDirectOr =
+    isMultiSpec &&
+    op === 'or' &&
+    useArrayLookup &&
+    boostDocument == null &&
+    !preGateAnd &&
+    useBitTermMask &&
+    useBitMatch &&
+    !needHitPool &&
+    numFields === 1
+  if (useDirectOr) {
+    for (let s = 0; s < scoreSpecsCount; s++) {
+      if (specDerivedStart[s + 1] - specDerivedStart[s] > 1) {
+        useDirectOr = false
+        break
+      }
+    }
+  }
+
   if (
     !preGateAnd &&
     boostDocument == null &&
     documentCount > 0 &&
-    scratch.matchCap < documentCount &&
     scoreDerivedEnd <= 16
   ) {
     let maxPostingLen = 0
@@ -927,64 +1117,149 @@ function executeFlatStringQuery(
         }
       }
     }
-    if (maxPostingLen > scratch.matchCap) {
-      growMatchArrays(scratch, maxPostingLen)
+    if (useDirectOr) {
+      if (maxPostingLen > scratch.matchCap && scratch.matchCap < ctx.nextId) {
+        growCoreMatchArrays(scratch, maxPostingLen, ctx.nextId)
+      }
+    } else if (
+      maxPostingLen > scratch.matchCap ||
+      maxPostingLen > scratch.specCap
+    ) {
+      growMatchArrays(scratch, maxPostingLen, ctx.nextId)
     }
   }
 
   let matchedCount = 0
 
-  for (let s = 0; s < scoreSpecsCount; s++) {
-    const dStart = specDerivedStart[s]
-    const dEnd = specDerivedStart[s + 1]
-    const termBoost = specs[s].termBoost
-    const uTerm = uniqueTermIdx[s]
-    const uBit = useBitTermMask ? 1 << uTerm : 0
-    const specBitShift = s * numFields
-    let specTouchedCount = 0
+  if (useDirectOr) {
+    matchedCount = scoreDirectOrSingleField(
+      ctx,
+      scratch,
+      scoreSpecsCount,
+      specDerivedStart,
+      derivedTerms,
+      specs,
+      uniqueTermIdx,
+      fields,
+      k,
+      dParam,
+      k1,
+      oneMinusB,
+      scoreGen,
+    )
+  } else {
+    for (let s = 0; s < scoreSpecsCount; s++) {
+      const dStart = specDerivedStart[s]
+      const dEnd = specDerivedStart[s + 1]
+      const termBoost = specs[s].termBoost
+      const uTerm = uniqueTermIdx[s]
+      const uBit = useBitTermMask ? 1 << uTerm : 0
+      const specBitShift = s * numFields
+      let specTouchedCount = 0
 
-    for (let d = dStart; d < dEnd; d++) {
-      const dt = derivedTerms[d]
-      const ti = dt.ti
-      const baseWeight = dt.weight * termBoost
-      for (let f = 0; f < numFields; f++) {
-        const fid = fields.ids[f]
-        const slot = findPostingSlice(postings, ti, fid)
-        if (slot < 0) continue
-        const off = offsetsArr[slot]
-        const len = lengthsArr[slot]
-        const end = off + len
-        if (matchedCount + len > scratch.matchCap) {
-          growMatchArrays(scratch, matchedCount + len)
-        }
-        if (needHitPool && scratch.hitUsed + len > scratch.hitCap) {
-          ensureHitPool(scratch, scratch.hitUsed + len)
-        }
-        const matchedDocs = scratch.matchedDocs
-        const scores = scratch.scores
-        const matchBits = scratch.matchBits
-        const specScores = scratch.specScores
-        const posFirstSpec = scratch.posFirstSpec
-        const posLastSpec = scratch.posLastSpec
-        const posTermCount = scratch.posTermCount
-        const posTermMask = scratch.posTermMask
-        const posHitHead = scratch.posHitHead
-        const specTouchedPos = scratch.specTouchedPos
-        const hitSpec = scratch.hitSpec
-        const hitTerm = scratch.hitTerm
-        const hitField = scratch.hitField
-        const hitNext = scratch.hitNext
-        const idf = bm25Idf(len, documentCount)
-        const factor = baseWeight * fields.boosts[f]
-        const fBOverAvg = fields.bOverAvg[f]
-        const mBit = useBitMatch ? 1 << (specBitShift + f) : 0
+      for (let d = dStart; d < dEnd; d++) {
+        const dt = derivedTerms[d]
+        const ti = dt.ti
+        const baseWeight = dt.weight * termBoost
+        for (let f = 0; f < numFields; f++) {
+          const fid = fields.ids[f]
+          const slot = findPostingSlice(postings, ti, fid)
+          if (slot < 0) continue
+          const off = offsetsArr[slot]
+          const len = lengthsArr[slot]
+          const end = off + len
+          const needed =
+            ctx.nextId > 0 && matchedCount + len > ctx.nextId
+              ? ctx.nextId
+              : matchedCount + len
+          if (needed > scratch.matchCap || needed > scratch.specCap) {
+            growMatchArrays(scratch, needed, ctx.nextId)
+          }
+          if (needHitPool && scratch.hitUsed + len > scratch.hitCap) {
+            ensureHitPool(scratch, scratch.hitUsed + len)
+          }
+          const matchedDocs = scratch.matchedDocs
+          const scores = scratch.scores
+          const matchBits = scratch.matchBits
+          const specScores = scratch.specScores
+          const posFirstSpec = scratch.posFirstSpec
+          const posLastSpec = scratch.posLastSpec
+          const posTermCount = scratch.posTermCount
+          const posTermMask = scratch.posTermMask
+          const posHitHead = scratch.posHitHead
+          const specTouchedPos = scratch.specTouchedPos
+          const hitSpec = scratch.hitSpec
+          const hitTerm = scratch.hitTerm
+          const hitField = scratch.hitField
+          const hitNext = scratch.hitNext
+          const idf = bm25Idf(len, documentCount)
+          const factor = baseWeight * fields.boosts[f]
+          const fBOverAvg = fields.bOverAvg[f]
+          const mBit = useBitMatch ? 1 << (specBitShift + f) : 0
 
-        if (useArrayLookup && boostDocument == null) {
-          if (!isMultiSpec) {
-            if (needHitPool) {
+          if (useArrayLookup && boostDocument == null) {
+            if (!isMultiSpec) {
+              if (needHitPool) {
+                let hitUsed = scratch.hitUsed
+                for (let i = off; i < end; i++) {
+                  const docId = allDocIds[i]
+                  const tf = allFreqs[i]
+                  const fl = fieldLengthMatrix[docId * fieldCount + fid]
+                  const weighted =
+                    factor *
+                    (idf *
+                      (dParam +
+                        (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+                  let pos: number
+                  if (stamp[docId] === scoreGen) {
+                    pos = docToPos[docId]
+                    scores[pos] += weighted
+                  } else {
+                    pos = matchedCount++
+                    stamp[docId] = scoreGen
+                    docToPos[docId] = pos
+                    matchedDocs[pos] = docId
+                    scores[pos] = weighted
+                    posHitHead[pos] = -1
+                  }
+                  const hIdx = hitUsed++
+                  hitSpec[hIdx] = 0
+                  hitTerm[hIdx] = d
+                  hitField[hIdx] = f
+                  hitNext[hIdx] = posHitHead[pos]
+                  posHitHead[pos] = hIdx
+                }
+                scratch.hitUsed = hitUsed
+              } else {
+                for (let i = off; i < end; i++) {
+                  const docId = allDocIds[i]
+                  const tf = allFreqs[i]
+                  const fl = fieldLengthMatrix[docId * fieldCount + fid]
+                  const weighted =
+                    factor *
+                    (idf *
+                      (dParam +
+                        (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+                  if (stamp[docId] === scoreGen) {
+                    const pos = docToPos[docId]
+                    scores[pos] += weighted
+                    if (useBitMatch) matchBits[pos] |= mBit
+                  } else {
+                    const pos = matchedCount++
+                    stamp[docId] = scoreGen
+                    docToPos[docId] = pos
+                    matchedDocs[pos] = docId
+                    scores[pos] = weighted
+                    if (useBitMatch) matchBits[pos] = mBit
+                  }
+                }
+              }
+            } else {
               let hitUsed = scratch.hitUsed
               for (let i = off; i < end; i++) {
                 const docId = allDocIds[i]
+                const st = stamp[docId]
+                if (preGateAnd && st !== gateGen && st !== scoreGen) continue
                 const tf = allFreqs[i]
                 const fl = fieldLengthMatrix[docId * fieldCount + fid]
                 const weighted =
@@ -993,90 +1268,133 @@ function executeFlatStringQuery(
                     (dParam +
                       (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
                 let pos: number
-                if (stamp[docId] === scoreGen) {
+                if (st === scoreGen) {
                   pos = docToPos[docId]
-                  scores[pos] += weighted
+                  if (posLastSpec[pos] === s) {
+                    specScores[pos] += weighted
+                  } else {
+                    specScores[pos] = weighted
+                    posLastSpec[pos] = s
+                    if (useBitTermMask) {
+                      if ((posTermMask[pos] & uBit) === 0) {
+                        posTermMask[pos] |= uBit
+                        posTermCount[pos]++
+                      }
+                    } else {
+                      const set = extraTermSets![pos]
+                      if (!set.has(uTerm)) {
+                        set.add(uTerm)
+                        posTermCount[pos]++
+                      }
+                    }
+                    specTouchedPos[specTouchedCount++] = pos
+                  }
+                  if (useBitMatch) matchBits[pos] |= mBit
                 } else {
                   pos = matchedCount++
                   stamp[docId] = scoreGen
                   docToPos[docId] = pos
                   matchedDocs[pos] = docId
-                  scores[pos] = weighted
-                  posHitHead[pos] = -1
-                }
-                const hIdx = hitUsed++
-                hitSpec[hIdx] = 0
-                hitTerm[hIdx] = d
-                hitField[hIdx] = f
-                hitNext[hIdx] = posHitHead[pos]
-                posHitHead[pos] = hIdx
-              }
-              scratch.hitUsed = hitUsed
-            } else {
-              for (let i = off; i < end; i++) {
-                const docId = allDocIds[i]
-                const tf = allFreqs[i]
-                const fl = fieldLengthMatrix[docId * fieldCount + fid]
-                const weighted =
-                  factor *
-                  (idf *
-                    (dParam +
-                      (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
-                if (stamp[docId] === scoreGen) {
-                  const pos = docToPos[docId]
-                  scores[pos] += weighted
-                  if (useBitMatch) matchBits[pos] |= mBit
-                } else {
-                  const pos = matchedCount++
-                  stamp[docId] = scoreGen
-                  docToPos[docId] = pos
-                  matchedDocs[pos] = docId
-                  scores[pos] = weighted
-                  if (useBitMatch) matchBits[pos] = mBit
-                }
-              }
-            }
-          } else {
-            let hitUsed = scratch.hitUsed
-            for (let i = off; i < end; i++) {
-              const docId = allDocIds[i]
-              const st = stamp[docId]
-              if (preGateAnd && st !== gateGen && st !== scoreGen) continue
-              const tf = allFreqs[i]
-              const fl = fieldLengthMatrix[docId * fieldCount + fid]
-              const weighted =
-                factor *
-                (idf *
-                  (dParam +
-                    (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
-              let pos: number
-              if (st === scoreGen) {
-                pos = docToPos[docId]
-                if (posLastSpec[pos] === s) {
-                  specScores[pos] += weighted
-                } else {
                   specScores[pos] = weighted
+                  posFirstSpec[pos] = s
                   posLastSpec[pos] = s
+                  posTermCount[pos] = 1
                   if (useBitTermMask) {
-                    if ((posTermMask[pos] & uBit) === 0) {
-                      posTermMask[pos] |= uBit
-                      posTermCount[pos]++
-                    }
+                    posTermMask[pos] = uBit
                   } else {
-                    const set = extraTermSets![pos]
-                    if (!set.has(uTerm)) {
-                      set.add(uTerm)
-                      posTermCount[pos]++
-                    }
+                    const set = new Set<number>()
+                    set.add(uTerm)
+                    extraTermSets![pos] = set
                   }
                   specTouchedPos[specTouchedCount++] = pos
+                  if (useBitMatch) matchBits[pos] = mBit
+                  else posHitHead[pos] = -1
                 }
-                if (useBitMatch) matchBits[pos] |= mBit
+                if (needHitPool) {
+                  const hIdx = hitUsed++
+                  hitSpec[hIdx] = s
+                  hitTerm[hIdx] = d
+                  hitField[hIdx] = f
+                  hitNext[hIdx] = posHitHead[pos]
+                  posHitHead[pos] = hIdx
+                }
+              }
+              if (needHitPool) scratch.hitUsed = hitUsed
+            }
+            continue
+          }
+
+          for (let i = off; i < end; i++) {
+            const docId = allDocIds[i]
+            if (preGateAnd) {
+              if (useArrayLookup) {
+                const st = stamp[docId]
+                if (st !== gateGen && st !== scoreGen) continue
+              } else if (!gateSet!.has(docId)) {
+                continue
+              }
+            }
+
+            let pos: number
+            let isNew: boolean
+            if (useArrayLookup) {
+              if (stamp[docId] === scoreGen) {
+                pos = docToPos[docId]
+                isNew = false
               } else {
-                pos = matchedCount++
+                if (andWithBoost && s > 0) continue
+                pos = matchedCount
+                isNew = true
+              }
+            } else {
+              const existing = docToPosMap!.get(docId)
+              if (existing !== undefined) {
+                pos = existing
+                isNew = false
+              } else {
+                if (andWithBoost && s > 0) continue
+                pos = matchedCount
+                isNew = true
+              }
+            }
+
+            if (andWithBoost && !isNew) {
+              const ls = posLastSpec[pos]
+              if (ls !== s - 1 && ls !== s) continue
+            }
+
+            let docBoost = 1
+            if (boostDocument != null) {
+              docBoost = boostDocument(
+                ctx.getExternalId(docId),
+                dt.term,
+                hasStoredFields
+                  ? readStoredFields(ctx.storedFields, docId)
+                  : undefined,
+              )
+              if (!docBoost) continue
+            }
+
+            const tf = allFreqs[i]
+            const fl = fieldLengthMatrix[docId * fieldCount + fid]
+            const weighted =
+              factor *
+              docBoost *
+              (idf *
+                (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+
+            if (isNew) {
+              matchedCount++
+              if (useArrayLookup) {
                 stamp[docId] = scoreGen
                 docToPos[docId] = pos
-                matchedDocs[pos] = docId
+              } else {
+                docToPosMap!.set(docId, pos)
+              }
+              matchedDocs[pos] = docId
+              if (useBitMatch) matchBits[pos] = mBit
+              else posHitHead[pos] = -1
+              if (isMultiSpec) {
                 specScores[pos] = weighted
                 posFirstSpec[pos] = s
                 posLastSpec[pos] = s
@@ -1089,160 +1407,63 @@ function executeFlatStringQuery(
                   extraTermSets![pos] = set
                 }
                 specTouchedPos[specTouchedCount++] = pos
-                if (useBitMatch) matchBits[pos] = mBit
-                else posHitHead[pos] = -1
-              }
-              if (needHitPool) {
-                const hIdx = hitUsed++
-                hitSpec[hIdx] = s
-                hitTerm[hIdx] = d
-                hitField[hIdx] = f
-                hitNext[hIdx] = posHitHead[pos]
-                posHitHead[pos] = hIdx
-              }
-            }
-            if (needHitPool) scratch.hitUsed = hitUsed
-          }
-          continue
-        }
-
-        for (let i = off; i < end; i++) {
-          const docId = allDocIds[i]
-          if (preGateAnd) {
-            if (useArrayLookup) {
-              const st = stamp[docId]
-              if (st !== gateGen && st !== scoreGen) continue
-            } else if (!gateSet!.has(docId)) {
-              continue
-            }
-          }
-
-          let pos: number
-          let isNew: boolean
-          if (useArrayLookup) {
-            if (stamp[docId] === scoreGen) {
-              pos = docToPos[docId]
-              isNew = false
-            } else {
-              if (andWithBoost && s > 0) continue
-              pos = matchedCount
-              isNew = true
-            }
-          } else {
-            const existing = docToPosMap!.get(docId)
-            if (existing !== undefined) {
-              pos = existing
-              isNew = false
-            } else {
-              if (andWithBoost && s > 0) continue
-              pos = matchedCount
-              isNew = true
-            }
-          }
-
-          if (andWithBoost && !isNew) {
-            const ls = posLastSpec[pos]
-            if (ls !== s - 1 && ls !== s) continue
-          }
-
-          let docBoost = 1
-          if (boostDocument != null) {
-            docBoost = boostDocument(
-              ctx.getExternalId(docId),
-              dt.term,
-              hasStoredFields
-                ? readStoredFields(ctx.storedFields, docId)
-                : undefined,
-            )
-            if (!docBoost) continue
-          }
-
-          const tf = allFreqs[i]
-          const fl = fieldLengthMatrix[docId * fieldCount + fid]
-          const weighted =
-            factor *
-            docBoost *
-            (idf *
-              (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
-
-          if (isNew) {
-            matchedCount++
-            if (useArrayLookup) {
-              stamp[docId] = scoreGen
-              docToPos[docId] = pos
-            } else {
-              docToPosMap!.set(docId, pos)
-            }
-            matchedDocs[pos] = docId
-            if (useBitMatch) matchBits[pos] = mBit
-            else posHitHead[pos] = -1
-            if (isMultiSpec) {
-              specScores[pos] = weighted
-              posFirstSpec[pos] = s
-              posLastSpec[pos] = s
-              posTermCount[pos] = 1
-              if (useBitTermMask) {
-                posTermMask[pos] = uBit
               } else {
-                const set = new Set<number>()
-                set.add(uTerm)
-                extraTermSets![pos] = set
+                scores[pos] = weighted
               }
-              specTouchedPos[specTouchedCount++] = pos
-            } else {
-              scores[pos] = weighted
-            }
-          } else if (isMultiSpec) {
-            if (posLastSpec[pos] === s) {
-              specScores[pos] += weighted
-            } else {
-              specScores[pos] = weighted
-              posLastSpec[pos] = s
-              if (useBitTermMask) {
-                if ((posTermMask[pos] & uBit) === 0) {
-                  posTermMask[pos] |= uBit
-                  posTermCount[pos]++
-                }
+            } else if (isMultiSpec) {
+              if (posLastSpec[pos] === s) {
+                specScores[pos] += weighted
               } else {
-                const set = extraTermSets![pos]
-                if (!set.has(uTerm)) {
-                  set.add(uTerm)
-                  posTermCount[pos]++
+                specScores[pos] = weighted
+                posLastSpec[pos] = s
+                if (useBitTermMask) {
+                  if ((posTermMask[pos] & uBit) === 0) {
+                    posTermMask[pos] |= uBit
+                    posTermCount[pos]++
+                  }
+                } else {
+                  const set = extraTermSets![pos]
+                  if (!set.has(uTerm)) {
+                    set.add(uTerm)
+                    posTermCount[pos]++
+                  }
                 }
+                specTouchedPos[specTouchedCount++] = pos
               }
-              specTouchedPos[specTouchedCount++] = pos
+              if (useBitMatch) matchBits[pos] |= mBit
+            } else {
+              scores[pos] += weighted
+              if (useBitMatch) matchBits[pos] |= mBit
             }
-            if (useBitMatch) matchBits[pos] |= mBit
-          } else {
-            scores[pos] += weighted
-            if (useBitMatch) matchBits[pos] |= mBit
-          }
 
-          if (needHitPool) {
-            appendHit(scratch, pos, s, d, f)
+            if (needHitPool) {
+              appendHit(scratch, pos, s, d, f)
+            }
           }
         }
       }
-    }
 
-    // Flush this spec's scores into `scores[pos]` (preserves -0 and IEEE-754 order)
-    if (isMultiSpec) {
-      if (andWithBoost && specTouchedCount === 0) return emptyRes()
-      if (specTouchedCount > 0) {
-        const scores = scratch.scores
-        const specScores = scratch.specScores
-        const posFirstSpec = scratch.posFirstSpec
-        const specTouchedPos = scratch.specTouchedPos
-        if (s === 0) {
-          for (let i = 0; i < specTouchedCount; i++) {
-            const p = specTouchedPos[i]
-            scores[p] = specScores[p]
-          }
-        } else {
-          for (let i = 0; i < specTouchedCount; i++) {
-            const p = specTouchedPos[i]
-            scores[p] =
-              posFirstSpec[p] === s ? specScores[p] : scores[p] + specScores[p]
+      // Flush this spec's scores into `scores[pos]` (preserves -0 and IEEE-754 order)
+      if (isMultiSpec) {
+        if (andWithBoost && specTouchedCount === 0) return emptyRes()
+        if (specTouchedCount > 0) {
+          const scores = scratch.scores
+          const specScores = scratch.specScores
+          const posFirstSpec = scratch.posFirstSpec
+          const specTouchedPos = scratch.specTouchedPos
+          if (s === 0) {
+            for (let i = 0; i < specTouchedCount; i++) {
+              const p = specTouchedPos[i]
+              scores[p] = specScores[p]
+            }
+          } else {
+            for (let i = 0; i < specTouchedCount; i++) {
+              const p = specTouchedPos[i]
+              scores[p] =
+                posFirstSpec[p] === s
+                  ? specScores[p]
+                  : scores[p] + specScores[p]
+            }
           }
         }
       }
@@ -1328,7 +1549,7 @@ function executeFlatStringQuery(
           scratch.matchedDocs[write] = docId
           scratch.scores[write] = scratch.scores[p]
           scratch.matchBits[write] = scratch.matchBits[p]
-          scratch.posHitHead[write] = scratch.posHitHead[p]
+          if (needHitPool) scratch.posHitHead[write] = scratch.posHitHead[p]
         }
         write++
       }

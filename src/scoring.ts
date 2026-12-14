@@ -755,31 +755,29 @@ export function topRankIndices(scores: Float64Array, k: number): Int32Array {
   const heap = new Int32Array(k)
   if (k <= 0) return heap
   const len = scores.length
-  let size = 0
-  let worstIdx = 0
-  let worstScore = 0
+  const size = k < len ? k : len
 
-  for (let entry = 0; entry < len; entry++) {
-    if (size < k) {
-      let i = size++
-      heap[i] = entry
+  for (let entry = 0; entry < size; entry++) {
+    let i = entry
+    heap[i] = entry
+    const sEntry = scores[entry]
+    while (i > 0) {
+      const parent = (i - 1) >> 1
+      const pIdx = heap[parent]
+      const sParent = scores[pIdx]
+      if (!(sParent > sEntry || (sParent === sEntry && pIdx < entry))) break
+      heap[i] = pIdx
+      heap[parent] = entry
+      i = parent
+    }
+  }
+
+  if (size < len) {
+    let worstScore = scores[heap[0]]
+    for (let entry = size; entry < len; entry++) {
       const sEntry = scores[entry]
-      while (i > 0) {
-        const parent = (i - 1) >> 1
-        const pIdx = heap[parent]
-        const sParent = scores[pIdx]
-        if (!(sParent > sEntry || (sParent === sEntry && pIdx < entry))) break
-        heap[i] = pIdx
-        heap[parent] = entry
-        i = parent
-      }
-      if (size === k) {
-        worstIdx = heap[0]
-        worstScore = scores[worstIdx]
-      }
-    } else {
-      const sEntry = scores[entry]
-      if (sEntry > worstScore || (sEntry === worstScore && entry < worstIdx)) {
+      // Every entry already in the heap has index < entry, so a tie never beats worstIdx.
+      if (sEntry > worstScore) {
         heap[0] = entry
         let i = 0
         for (;;) {
@@ -803,8 +801,7 @@ export function topRankIndices(scores: Float64Array, k: number): Int32Array {
           heap[worst] = entry
           i = worst
         }
-        worstIdx = heap[0]
-        worstScore = scores[worstIdx]
+        worstScore = scores[heap[0]]
       }
     }
   }

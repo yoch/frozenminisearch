@@ -38,10 +38,6 @@ export function passGateByPostingRatio(
   return gateSize <= postingListLength >>> policy.ratioShift
 }
 
-export function postingGateMaxRatio(policy: PostingGatePolicy): number {
-  return 1 / (1 << policy.ratioShift)
-}
-
 export const DEFAULT_AND_GATE_LIMITS: QueryEngineGateLimits = {
   maxAbsolute: 5000,
   maxFraction: 0.1,

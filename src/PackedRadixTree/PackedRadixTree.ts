@@ -12,7 +12,6 @@ import {
   type PackedLazyTermMetadata,
 } from './lazyMetadata'
 import { emitSubtree } from './stringEmit'
-import { labelSlice } from './strings'
 import { type PackedTermPath, PackedTermPathPool } from './termPath'
 import type {
   PackedIndexArray,
@@ -129,7 +128,10 @@ export default class PackedRadixTree
       start.tailLength === 0
         ? prefix
         : prefix +
-            labelSlice(this.labelHeap, start.tailStart, start.tailLength),
+            this.labelHeap.slice(
+              start.tailStart,
+              start.tailStart + start.tailLength,
+            ),
     )
     try {
       this.visitSubtreeRefs(start.node, start.prefixLength, path, visit)

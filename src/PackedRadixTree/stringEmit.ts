@@ -4,7 +4,6 @@ import {
   packedNodeChildCount,
 } from './layout'
 import type PackedRadixTree from './PackedRadixTree'
-import { labelSlice } from './strings'
 
 type EmitFrame = {
   node: number
@@ -57,7 +56,7 @@ export function* emitSubtree(
     const ei = frame.first + edgeOffset
     const start = tree.edgeLabelStart[ei]
     const len = tree.edgeLabelLength[ei]
-    const childPrefix = frame.prefix + labelSlice(heap, start, len)
+    const childPrefix = frame.prefix + heap.slice(start, start + len)
     pushEmitFrame(frames, tree, tree.edgeChild[ei], childPrefix)
   }
 }

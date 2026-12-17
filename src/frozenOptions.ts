@@ -26,7 +26,7 @@ export function assertFieldsMatchSnapshot(
   indexedFieldIds: { [field: string]: number },
 ): void {
   const snapNames = Object.keys(indexedFieldIds).sort()
-  const optNames = [...optionsFields].sort()
+  const optNames = [...new Set(optionsFields)].sort()
   if (
     snapNames.length !== optNames.length ||
     snapNames.some((name, i) => name !== optNames[i])

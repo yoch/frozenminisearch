@@ -229,4 +229,44 @@ describe('storedFieldsLayout', () => {
       readStoredFieldsWireSection(emptyTable, 0, 1, emptyTable.length, []),
     ).toEqual({ kind: 'none' })
   })
+
+  test('columnar multi-field layout: round-trip, missing rows, resize, clone, and metrics', () => {
+    const layout = createStoredFieldsLayout(['title', 'category'], 3)
+    expect(layout.kind).toBe('columns')
+    writeStoredField(layout, 0, ['title', 'category'], (d, f) => d[f], {
+      title: 'A',
+      category: 'x',
+    })
+    writeStoredField(layout, 1, ['title', 'category'], (d, f) => d[f], {
+      title: 'B',
+    })
+    writeStoredField(layout, 2, ['title', 'category'], (d, f) => d[f], {
+      title: 'C',
+      category: 'z',
+    })
+    expect(readStoredFields(layout, 0)).toEqual({ title: 'A', category: 'x' })
+    expect(readStoredFields(layout, 1)).toEqual({ title: 'B' })
+    expect(storedFieldsSlotCount(layout)).toBe(3)
+    expect(storedFieldsJsonBytes(layout)).toBeGreaterThan(0)
+
+    const resized = resizeStoredFields(layout, 2)
+    expect(storedFieldsSlotCount(resized)).toBe(2)
+
+    const section = buildStoredFieldsWireSection(layout, 3)
+    const loaded = readStoredFieldsWireSection(section, 0, 3, section.length, [
+      'title',
+      'category',
+    ])
+    expect(loaded.kind).toBe('columns')
+    expect(readStoredFields(loaded, 2)).toEqual({ title: 'C', category: 'z' })
+
+    const sparse = storedFieldsFromRows(
+      [{ title: 'A', category: 'x' }, undefined, { title: 'C' }],
+      ['title', 'category'],
+    )
+    expect(sparse.kind).toBe('columns')
+    expect(readStoredFields(sparse, 0)).toEqual({ title: 'A', category: 'x' })
+    expect(readStoredFields(sparse, 1)).toBeUndefined()
+    expect(readStoredFields(sparse, 2)).toEqual({ title: 'C' })
+  })
 })

@@ -9,17 +9,12 @@
     "src/**/*.{ts,js}"
   ],
   "ignore": [
-    "src/**/*.test.js",
-    "src/binaryFormat.ts",
-    "src/msv5/binaryMsv5Encode.ts"
+    "src/**/*.test.js"
   ],
   "vitest": false,
   "bun": false,
   "tags": [
     "-testonly"
-  ],
-  "ignoreBinaries": [
-    "make"
   ],
   "ignoreExportsUsedInFile": true,
   "ignoreDependencies": [
@@ -29,5 +24,8 @@
   ],
   "exclude": [
     "duplicates"
+  ],
+  "ignoreBinaries": [
+    "make"
   ]
 }

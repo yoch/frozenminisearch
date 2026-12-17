@@ -1,3 +1,5 @@
+> **Statut : clôturé** — le nettoyage des scripts ponctuels `benchmarks/scripts/*` et des alias `benchmark:*` a été appliqué (seuls `bench`, `bench:run`, `bench:record`, `bench:memory`, `bench:diff` et `bench:micro` subsistent dans `package.json`). Ce document est conservé comme référence historique.
+
 # Plan de rationalisation du bench tooling
 
 Date d'adoption : 2026-06-30  

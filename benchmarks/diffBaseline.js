@@ -1,8 +1,8 @@
 /**
  * Compare benchmark results against benchmarks/baselines/reference.json.
  *
- *   pnpm benchmark:diff              → latest.json vs reference (no re-run)
- *   pnpm benchmark:diff --current=a.json --reference=b.json
+ *   pnpm bench:diff                                                                → latest.json vs reference (no re-run)
+ *   node --expose-gc benchmarks/diffBaseline.js --current=a.json --reference=b.json
  *
  * Exit code 1 if regressions exceed thresholds (for CI).
  */
@@ -50,7 +50,7 @@ const THRESHOLDS = {
 
 function loadJson (path) {
   if (!existsSync(path)) {
-    console.error(`Missing ${path}. Run: pnpm benchmark:record`)
+    console.error(`Missing ${path}. Run: pnpm bench:record`)
     process.exit(1)
   }
   return loadBenchmarkPayload(path)
@@ -287,7 +287,7 @@ function main () {
   } else {
     console.log(`\nSearch-only thresholds (fail): +${SEARCH_PCT_FAIL}% or floor rules below ${SEARCH_MS_FLOOR} ms baseline.`)
   }
-  console.log('Workflow: benchmark:record once → benchmark:diff (or diff other JSON via --current).\n')
+  console.log('Workflow: pnpm bench:record once → pnpm bench:diff (or diff other JSON via --current).\n')
 
   if (overall === 'fail') process.exit(1)
 }

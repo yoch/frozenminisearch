@@ -147,7 +147,7 @@ function shouldUseGatedEvaluation(
   return op === 'and' || op === 'and_not'
 }
 
-function normalizeStringQuery(
+export function normalizeStringQuery(
   query: string,
   searchOptions: SearchOptions,
   params: QueryEngineParams,
@@ -230,30 +230,10 @@ function executeQuerySpecInternal(
   return results
 }
 
-function estimateMaxPostingLengthForQuery(
-  query: Query,
-  searchOptions: SearchOptions,
+function estimateMaxPostingLengthForNormalized(
+  normalized: NormalizedStringQuery,
   params: QueryEngineParams,
 ): number {
-  if (isWildcardQuery(query)) {
-    return params.aggregateContext.documentCount
-  }
-
-  if (isQueryCombination(query)) {
-    const options = { ...searchOptions, ...query, queries: undefined }
-    let maxLen = 0
-    for (const branch of query.queries) {
-      maxLen = Math.max(
-        maxLen,
-        estimateMaxPostingLengthForQuery(branch, options, params),
-      )
-    }
-    return maxLen
-  }
-
-  if (typeof query !== 'string') return 0
-
-  const normalized = normalizeStringQuery(query, searchOptions, params)
   let maxLen = 0
   for (const spec of normalized.specs) {
     maxLen = Math.max(
@@ -262,6 +242,78 @@ function estimateMaxPostingLengthForQuery(
     )
   }
   return maxLen
+}
+
+interface BranchCacheNode {
+  readonly slots: (NormalizedStringQuery | undefined)[]
+  readonly children: (BranchCacheNode | undefined)[]
+}
+
+function createBranchCacheNode(length: number): BranchCacheNode {
+  return { slots: new Array(length), children: new Array(length) }
+}
+
+function getOrCreateChildCache(
+  parent: BranchCacheNode | undefined,
+  index: number,
+  length: number,
+): BranchCacheNode | undefined {
+  if (parent === undefined || index < 0) return undefined
+  let child = parent.children[index]
+  if (child === undefined) {
+    child = createBranchCacheNode(length)
+    parent.children[index] = child
+  }
+  return child
+}
+
+function estimateMaxPostingLengthForQuery(
+  query: Query,
+  searchOptions: SearchOptions,
+  params: QueryEngineParams,
+  parentCache?: BranchCacheNode,
+  branchIndex = -1,
+): number {
+  if (isWildcardQuery(query)) {
+    return params.aggregateContext.documentCount
+  }
+
+  if (isQueryCombination(query)) {
+    const options = { ...searchOptions, ...query, queries: undefined }
+    const childCache = getOrCreateChildCache(
+      parentCache,
+      branchIndex,
+      query.queries.length,
+    )
+    let maxLen = 0
+    for (let i = 0; i < query.queries.length; i++) {
+      maxLen = Math.max(
+        maxLen,
+        estimateMaxPostingLengthForQuery(
+          query.queries[i],
+          options,
+          params,
+          childCache,
+          i,
+        ),
+      )
+    }
+    return maxLen
+  }
+
+  if (typeof query !== 'string') return 0
+
+  let normalized =
+    parentCache !== undefined && branchIndex >= 0
+      ? parentCache.slots[branchIndex]
+      : undefined
+  if (normalized === undefined) {
+    normalized = normalizeStringQuery(query, searchOptions, params)
+    if (parentCache !== undefined && branchIndex >= 0) {
+      parentCache.slots[branchIndex] = normalized
+    }
+  }
+  return estimateMaxPostingLengthForNormalized(normalized, params)
 }
 
 function collectDocIdsForQuerySpec(
@@ -285,7 +337,7 @@ function collectDocIdsForQuerySpec(
     params,
     (kind, termIndex, _length, _distance, cursor) => {
       if (termIndex == null) return
-      if (boostDocument == null) {
+      if (!boostDocument) {
         indexView.collectDocIds(
           termIndex,
           fieldBoosts,
@@ -475,55 +527,12 @@ function executeWildcardQuery(
   return results
 }
 
-function executeQueryInternal(
-  query: Query,
-  searchOptions: SearchOptions,
+function executeNormalizedStringQuery(
+  normalized: NormalizedStringQuery,
   params: QueryEngineParams,
   allowedDocs?: DocIdGate,
   run?: QueryEngineRunOptions,
 ): RawResult {
-  if (isWildcardQuery(query)) {
-    return executeWildcardQuery(searchOptions, params)
-  }
-
-  if (isQueryCombination(query)) {
-    // Spread inherits parent combineWith into child branches; global searchOptions do not apply (MiniSearch 7.2).
-    const options = { ...searchOptions, ...query, queries: undefined }
-    const operator = options.combineWith ?? OR
-
-    if (
-      useGatedEvaluation(
-        run,
-        query.queries.length,
-        operator,
-        combinationHasWildcard(query),
-      )
-    ) {
-      return executeCombinedBranches(
-        query.queries,
-        operator,
-        params,
-        (branch, branchAllowed) =>
-          executeQueryInternal(branch, options, params, branchAllowed, run),
-        (branch, branchAllowed) =>
-          collectDocIdsForQueryInternal(branch, options, params, branchAllowed),
-        allowedDocs,
-        run,
-        (branch) => estimateMaxPostingLengthForQuery(branch, options, params),
-      )
-    }
-
-    const results = query.queries.map((subquery) =>
-      executeQueryInternal(subquery, options, params, allowedDocs, run),
-    )
-    return combineResults(results, operator)
-  }
-
-  if (typeof query !== 'string') {
-    throw new Error('FrozenMiniSearch: invalid query')
-  }
-
-  const normalized = normalizeStringQuery(query, searchOptions, params)
   const { specs, operator } = normalized
 
   if (useGatedEvaluation(run, specs.length, operator, false)) {
@@ -539,11 +548,13 @@ function executeQueryInternal(
       run,
       (spec) => estimateMaxPostingLengthForQuerySpec(spec, normalized, params),
       (spec) =>
-        estimateCheapTwoPhasePostingLengthForQuerySpec(
-          spec,
-          normalized,
-          params,
-        ),
+        normalized.options.boostDocument
+          ? undefined
+          : estimateCheapTwoPhasePostingLengthForQuerySpec(
+              spec,
+              normalized,
+              params,
+            ),
     )
   }
 
@@ -551,6 +562,90 @@ function executeQueryInternal(
     executeQuerySpecInternal(spec, normalized, params, allowedDocs),
   )
   return combineResults(results, operator)
+}
+
+function executeQueryInternal(
+  query: Query,
+  searchOptions: SearchOptions,
+  params: QueryEngineParams,
+  allowedDocs?: DocIdGate,
+  run?: QueryEngineRunOptions,
+  cacheNode?: BranchCacheNode,
+  preNormalized?: NormalizedStringQuery,
+): RawResult {
+  if (isWildcardQuery(query)) {
+    return executeWildcardQuery(searchOptions, params)
+  }
+
+  if (isQueryCombination(query)) {
+    // Spread inherits parent combineWith into child branches; global searchOptions do not apply (MiniSearch 7.2).
+    const options = { ...searchOptions, ...query, queries: undefined }
+    const operator = options.combineWith ?? OR
+    const node = cacheNode ?? createBranchCacheNode(query.queries.length)
+
+    if (
+      useGatedEvaluation(
+        run,
+        query.queries.length,
+        operator,
+        combinationHasWildcard(query),
+      )
+    ) {
+      const indexedBranches: { branch: Query; index: number }[] =
+        query.queries.map((branch, index) => ({
+          branch,
+          index,
+        }))
+      return executeCombinedBranches(
+        indexedBranches,
+        operator,
+        params,
+        ({ branch, index }, branchAllowed) =>
+          executeQueryInternal(
+            branch,
+            options,
+            params,
+            branchAllowed,
+            run,
+            node.children[index],
+            typeof branch === 'string' ? node.slots[index] : undefined,
+          ),
+        ({ branch }, branchAllowed) =>
+          collectDocIdsForQueryInternal(branch, options, params, branchAllowed),
+        allowedDocs,
+        run,
+        ({ branch, index }) =>
+          estimateMaxPostingLengthForQuery(
+            branch,
+            options,
+            params,
+            node,
+            index,
+          ),
+      )
+    }
+
+    const results = query.queries.map((subquery, index) =>
+      executeQueryInternal(
+        subquery,
+        options,
+        params,
+        allowedDocs,
+        run,
+        node.children[index],
+        typeof subquery === 'string' ? node.slots[index] : undefined,
+      ),
+    )
+    return combineResults(results, operator)
+  }
+
+  if (typeof query !== 'string') {
+    throw new Error('FrozenMiniSearch: invalid query')
+  }
+
+  const normalized =
+    preNormalized ?? normalizeStringQuery(query, searchOptions, params)
+  return executeNormalizedStringQuery(normalized, params, allowedDocs, run)
 }
 
 /** @packageInternal Tests and benchmarks only. */

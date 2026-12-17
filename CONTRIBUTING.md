@@ -16,13 +16,6 @@ node scripts/verify-npm-pack.cjs
 
 Type checking, lint and format use Bun's built-in tooling (`bun check`, `bun lint`, `bun fmt`; `bun lint` needs Bun canary): `pnpm lint` for the fast local lint, `pnpm fmt` to format, and `make lint` for the full gate (typecheck + lint + format check + internal-boundary script). Formatting style lives in `bunfig.toml`.
 
-Optional upstream clone for local reference builds:
-
-```bash
-git submodule update --init vendor/minisearch
-./dev/scripts/build-reference-minisearch.sh
-```
-
 Parity expectations are documented in [`dev/parity/PARITY_CONTRACT.md`](dev/parity/PARITY_CONTRACT.md).
 
 ## Documentation / GitHub Pages
@@ -50,7 +43,7 @@ NODE_OPTIONS='--expose-gc' node benchmarks/framework/cli.mjs run --profile=vs-re
 
 See [`benchmarks/README.md`](benchmarks/README.md) and [`benchmarks/SCRIPTS.md`](benchmarks/SCRIPTS.md).
 
-**Bench tooling moratorium (active):** do not add bench scripts, top-level `bench:*` / `benchmark:*` aliases, or versioned baselines without a documented exception. See [`PLAN_MORATOIRE_BENCH.md`](PLAN_MORATOIRE_BENCH.md).
+**Bench tooling policy:** do not add ad-hoc bench scripts, extra `package.json` benchmark aliases, or versioned baselines without a documented exception (see [`benchmarks/SCRIPTS.md`](benchmarks/SCRIPTS.md) and [`PLAN_MORATOIRE_BENCH.md`](PLAN_MORATOIRE_BENCH.md)).
 
 ## Pull requests
 

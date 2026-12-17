@@ -2,7 +2,7 @@ import zlib from 'node:zlib'
 import FrozenMiniSearch from './FrozenMiniSearch'
 import FrozenMiniSearchBrowser from './FrozenMiniSearchBrowser'
 import { assertLittleEndianHost } from './binaryBytes'
-import { crc32Buffer } from './binaryFormat'
+import { crc32Buffer } from '../testSupport/msv5TestHelpers'
 import {
   MSV5_HEADER_SIZE,
   MSV5_PAYLOAD_COMPRESSED_LENGTH_OFFSET,

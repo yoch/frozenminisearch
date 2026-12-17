@@ -35,7 +35,7 @@ FrozenMiniSearch is for the common production path where search data changes els
 
 Internally it uses packed radix postings, typed arrays, and columnar stored fields instead of large JavaScript object graphs. The result is a search engine tuned for resident efficiency, fast loads, and repeatable serving workflows.
 
-<!-- vs-reference:start — pnpm bench:readme -->
+<!-- vs-reference:start -->
 ### Measured vs MiniSearch
 
 Same corpora, same BM25-style queries, MiniSearch 7.2.0 as the reference.
@@ -391,7 +391,6 @@ pnpm bench                                 # quick smoke (dev profile)
 pnpm bench:run                             # full suite (regression profile)
 NODE_OPTIONS='--expose-gc' node benchmarks/framework/cli.mjs run --profile=vs-reference
 pnpm bench:record && pnpm bench:diff       # capture then diff vs reference.json
-node benchmarks/scripts/generate-readme-comparison.mjs --from=benchmarks/baselines/latest.json
 ```
 
 ---

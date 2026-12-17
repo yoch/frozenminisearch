@@ -508,24 +508,30 @@ function markSpecGateArray(
   return any
 }
 
-// Concrete array parameters let Bun AOT guard the compact layout once per
-// posting list. Other widths use the strided loops below.
+interface PostingScoreParams {
+  off: number
+  end: number
+  factor: number
+  idf: number
+  k: number
+  dParam: number
+  k1: number
+  oneMinusB: number
+  fBOverAvg: number
+  mBit: number
+}
+
+// Keep the concrete arrays explicit for Bun AOT. The scalar parameters
+// are shared by both loops and unpacked once per posting list.
 function scoreCompactExact(
   allDocIds: Uint16Array,
   allFreqs: Uint8Array,
   fieldLengthMatrix: Uint8Array,
   scratch: FlatScratch,
-  off: number,
-  end: number,
-  factor: number,
-  idf: number,
-  k: number,
-  dParam: number,
-  k1: number,
-  oneMinusB: number,
-  fBOverAvg: number,
-  mBit: number,
+  params: PostingScoreParams,
 ): number {
+  const { off, end, factor, idf, k, dParam, k1, oneMinusB, fBOverAvg, mBit } =
+    params
   const { matchedDocs, scores, matchBits } = scratch
   let matchedCount = 0
   for (let i = off; i < end; i++) {
@@ -548,20 +554,13 @@ function scoreCompactOr(
   allFreqs: Uint8Array,
   fieldLengthMatrix: Uint8Array,
   scratch: FlatScratch,
-  off: number,
-  end: number,
-  factor: number,
-  idf: number,
-  k: number,
-  dParam: number,
-  k1: number,
-  oneMinusB: number,
-  fBOverAvg: number,
-  mBit: number,
+  params: PostingScoreParams,
   scoreGen: number,
   twoTerms: boolean,
   matchedCount: number,
 ): number {
+  const { off, end, factor, idf, k, dParam, k1, oneMinusB, fBOverAvg, mBit } =
+    params
   const { matchedDocs, scores, matchBits, stamp, docToPos, posTermCount } =
     scratch
   if (matchedCount === 0) {
@@ -665,16 +664,7 @@ function scoreSingleExactTermFast(
           allFreqs,
           fieldLengthMatrix,
           scratch,
-          off,
-          end,
-          factor,
-          idf,
-          k,
-          dParam,
-          k1,
-          oneMinusB,
-          fBOverAvg,
-          mBit,
+          { off, end, factor, idf, k, dParam, k1, oneMinusB, fBOverAvg, mBit },
         )
       } else {
         for (let i = off; i < end; i++) {
@@ -801,16 +791,7 @@ function scoreDirectOrSingleField(
         allFreqs,
         fieldLengthMatrix,
         scratch,
-        off,
-        end,
-        factor,
-        idf,
-        k,
-        dParam,
-        k1,
-        oneMinusB,
-        fBOverAvg,
-        mBit,
+        { off, end, factor, idf, k, dParam, k1, oneMinusB, fBOverAvg, mBit },
         scoreGen,
         twoTerms,
         matchedCount,

@@ -752,9 +752,16 @@ export function sortRankIndices(
 
 /** Indices of the `k` best entries (k < scores.length), in rank order; min-heap on the worst kept. */
 export function topRankIndices(scores: Float64Array, k: number): Int32Array {
+  return topRankIndicesCount(scores, k, scores.length)
+}
+
+function topRankIndicesCount(
+  scores: Float64Array,
+  k: number,
+  len: number,
+): Int32Array {
   const heap = new Int32Array(k)
   if (k <= 0) return heap
-  const len = scores.length
   const size = k < len ? k : len
 
   for (let entry = 0; entry < size; entry++) {
@@ -883,6 +890,12 @@ export function* rankedCandidateBatches(
   yield remaining
 }
 
+export function collectMatchScores(matches: SearchResult[]): Float64Array {
+  const scores = new Float64Array(matches.length)
+  for (let i = 0; i < matches.length; i++) scores[i] = matches[i].score
+  return scores
+}
+
 function collectResultScores(rawResults: RawResult): Float64Array {
   const scores = new Float64Array(rawResults.size)
   let entry = 0
@@ -931,9 +944,10 @@ const PAGE_HEAP_MAX = 256
 export function rankResultPrefix(
   scores: Float64Array,
   end: number,
+  count: number,
 ): Int32Array {
-  if (end < scores.length / 2) return topRankIndices(scores, end)
-  const order = new Int32Array(scores.length)
+  if (end < count / 2) return topRankIndicesCount(scores, end, count)
+  const order = new Int32Array(count)
   for (let i = 0; i < order.length; i++) order[i] = i
   sortRankIndices(scores, order, order.length)
   return order.subarray(0, end)
@@ -977,9 +991,11 @@ export function rankResultWindow(
   scores: Float64Array,
   start: number,
   end: number,
+  count: number,
 ): Int32Array {
-  if (end <= PAGE_HEAP_MAX) return rankResultPrefix(scores, end).subarray(start)
-  const order = new Int32Array(scores.length)
+  if (end <= PAGE_HEAP_MAX)
+    return rankResultPrefix(scores, end, count).subarray(start)
+  const order = new Int32Array(count)
   for (let i = 0; i < order.length; i++) order[i] = i
   if (start > 0) selectRank(scores, order, 0, order.length - 1, start)
   if (end < order.length)
@@ -1009,11 +1025,7 @@ export function finalizeSearchPage(
     const results = skipSort
       ? matches.slice(offset, end)
       : Array.from(
-          rankResultWindow(
-            Float64Array.from(matches, (r) => r.score),
-            offset,
-            end,
-          ),
+          rankResultWindow(collectMatchScores(matches), offset, end, total),
           (i) => matches[i],
         )
     return { results, total }
@@ -1041,7 +1053,12 @@ export function finalizeSearchPage(
     const all = finalizeSearchResults({ ...params, limit: undefined })
     return { results: all.slice(offset, end), total }
   }
-  const order = rankResultWindow(collectResultScores(rawResults), offset, end)
+  const order = rankResultWindow(
+    collectResultScores(rawResults),
+    offset,
+    end,
+    total,
+  )
   return { results: materializeRankedResults(params, order), total }
 }
 
@@ -1126,7 +1143,7 @@ function finalizeLimitedSearchResults(
   // Full sorting wins over heap selection when at least half are retained.
   const docIds = Array.from(rawResults.keys())
   const values = Array.from(rawResults.values())
-  const order = rankResultPrefix(scores, limit)
+  const order = rankResultPrefix(scores, limit, scores.length)
   const results = new Array<SearchResult>(limit)
   for (let i = 0; i < limit; i++)
     results[i] = materializeSearchResult(

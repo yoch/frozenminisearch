@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Speed up bounded searches and `searchPage` on Bun AOT for compact single-field indexes. Exact two-term OR queries now apply the score multiplier during matching.
+
 ## v1.14.0 — `@yoch/frozenminisearch`
 
 Minor release with a new engine for string queries and an experimental build for Bun AOT executables. `search`, `searchPage`, `autoSuggest` and `matchIds` on a string query run on a new flat engine, and `fromDocuments` uses less memory during the build. An `"aot"` export condition lets `bun build --compile --aot` compile the typed source of the library.

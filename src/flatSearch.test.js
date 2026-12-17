@@ -1458,6 +1458,25 @@ describe('audit regression suite: flatSearch, storedFields, wire validation, and
       expect(relMultiUndefToJson.getStoredFields(1)).toBeUndefined()
     })
 
+    test('ranking ignores stale scores after a broader OR query', () => {
+      const docs = Array.from({ length: 900 }, (_, id) => ({
+        id,
+        t: id < 400 ? 'common' : 'alpha beta',
+      }))
+      const index = FrozenMiniSearch.fromDocuments(docs, { fields: ['t'] })
+      const expected = index.search({ queries: ['common'] })
+      index.search('common alpha beta', { limit: 1 })
+      expect(index.search('common', { limit: 10 })).toEqual(
+        expected.slice(0, 10),
+      )
+      for (const offset of [10, 300]) {
+        expect(index.searchPage('common', { offset, limit: 10 })).toEqual({
+          total: expected.length,
+          results: expected.slice(offset, offset + 10),
+        })
+      }
+    })
+
     test('direct single-field exact and OR fast paths + lazy spec scratch match classic oracle', () => {
       // Multi-field index queried with a single-field projection exercises fieldCount > 1
       // in both scoreSingleExactTermFast and scoreDirectOrSingleField.

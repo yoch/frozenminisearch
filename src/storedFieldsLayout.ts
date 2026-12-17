@@ -63,7 +63,7 @@ function isArrayIndexKey(k: string): boolean {
 }
 
 function normalizeStoreFields(storeFields: Iterable<unknown>): string[] {
-  return Array.from(storeFields, String)
+  return Array.from(storeFields, (field) => String(field))
 }
 
 function uniqueFieldNames(normalized: readonly string[]): string[] {
@@ -208,11 +208,6 @@ export function readStoredFields(
   if (layout.kind === 'single') {
     const value = layout.values[shortId]
     if (value === undefined) return {}
-    if (layout.field === '__proto__') {
-      const row: Record<string, unknown> = {}
-      defineOwn(row, '__proto__', value)
-      return row
-    }
     return { [layout.field]: value }
   }
   if (isMissingBit(layout.missing, shortId)) return undefined

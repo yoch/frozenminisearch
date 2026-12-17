@@ -263,21 +263,7 @@ function readStoredFieldsColumnar(
         const rows: (Record<string, unknown> | undefined)[] = new Array(nextId)
         for (let prev = 0; prev < i; prev++) {
           if (readU32LE(buf, storedOff + prev * 4) === 0) continue
-          const v = singleValues![prev]
-          const rec: Record<string, unknown> = {}
-          if (v !== undefined) {
-            if (singleField === '__proto__') {
-              Object.defineProperty(rec, singleField, {
-                value: v,
-                writable: true,
-                enumerable: true,
-                configurable: true,
-              })
-            } else {
-              rec[singleField] = v
-            }
-          }
-          rows[prev] = rec
+          rows[prev] = readStoredFields(layout, prev)
         }
         rows[i] = row
         for (let j = i + 1; j < nextId; j++) {
@@ -329,24 +315,7 @@ function readStoredFieldsColumnar(
             rows[prev] = undefined
             continue
           }
-          const rec: Record<string, unknown> = {}
-          for (let c = 0; c < numCols; c++) {
-            const v = columns![c][prev]
-            if (v !== undefined) {
-              const f = fields![c]
-              if (f === '__proto__') {
-                Object.defineProperty(rec, f, {
-                  value: v,
-                  writable: true,
-                  enumerable: true,
-                  configurable: true,
-                })
-              } else {
-                rec[f] = v
-              }
-            }
-          }
-          rows[prev] = rec
+          rows[prev] = readStoredFields(layout, prev)
         }
         rows[i] = row
         for (let j = i + 1; j < nextId; j++) {
@@ -381,7 +350,9 @@ export function readStoredFieldsWireSection(
   storeFields: readonly string[] = [],
 ): StoredFieldsLayout {
   const tableEnd = storedFieldsTableEnd(storedOff, nextId, sectionEnd)
-  const normalizedStoreFields = Array.from(storeFields, String)
+  const normalizedStoreFields = Array.from(storeFields, (field) =>
+    String(field),
+  )
 
   if (normalizedStoreFields.length === 0) {
     let hasAny = false

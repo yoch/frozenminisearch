@@ -9,11 +9,12 @@ import {
   assertCombinationOperator,
   bm25Idf,
   byScore,
+  collectMatchScores,
   newSearchResult,
   rankedCandidateBatches,
+  rankResultPrefix,
   rankResultWindow,
   sortRankIndices,
-  topRankIndices,
 } from './scoring'
 import type {
   MatchInfo,
@@ -507,6 +508,106 @@ function markSpecGateArray(
   return any
 }
 
+// Concrete array parameters let Bun AOT guard the compact layout once per
+// posting list. Other widths use the strided loops below.
+function scoreCompactExact(
+  allDocIds: Uint16Array,
+  allFreqs: Uint8Array,
+  fieldLengthMatrix: Uint8Array,
+  scratch: FlatScratch,
+  off: number,
+  end: number,
+  factor: number,
+  idf: number,
+  k: number,
+  dParam: number,
+  k1: number,
+  oneMinusB: number,
+  fBOverAvg: number,
+  mBit: number,
+): number {
+  const { matchedDocs, scores, matchBits } = scratch
+  let matchedCount = 0
+  for (let i = off; i < end; i++) {
+    const docId = allDocIds[i] | 0
+    const tf = allFreqs[i] | 0
+    const fl = fieldLengthMatrix[docId] >>> 0
+    const pos = matchedCount++
+    matchedDocs[pos] = docId
+    scores[pos] =
+      factor *
+      (idf * (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+    matchBits[pos] = mBit
+  }
+
+  return matchedCount
+}
+
+function scoreCompactOr(
+  allDocIds: Uint16Array,
+  allFreqs: Uint8Array,
+  fieldLengthMatrix: Uint8Array,
+  scratch: FlatScratch,
+  off: number,
+  end: number,
+  factor: number,
+  idf: number,
+  k: number,
+  dParam: number,
+  k1: number,
+  oneMinusB: number,
+  fBOverAvg: number,
+  mBit: number,
+  scoreGen: number,
+  twoTerms: boolean,
+  matchedCount: number,
+): number {
+  const { matchedDocs, scores, matchBits, stamp, docToPos, posTermCount } =
+    scratch
+  if (matchedCount === 0) {
+    for (let i = off; i < end; i++) {
+      const docId = allDocIds[i] | 0
+      const tf = allFreqs[i] | 0
+      const fl = fieldLengthMatrix[docId] >>> 0
+      const pos = matchedCount++
+      stamp[docId] = scoreGen
+      docToPos[docId] = pos
+      matchedDocs[pos] = docId
+      scores[pos] =
+        factor *
+        (idf * (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+      if (!twoTerms) posTermCount[pos] = 1
+      matchBits[pos] = mBit
+    }
+  } else {
+    for (let i = off; i < end; i++) {
+      const docId = allDocIds[i] | 0
+      const tf = allFreqs[i] | 0
+      const fl = fieldLengthMatrix[docId] >>> 0
+      const weighted =
+        factor *
+        (idf * (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
+      if (stamp[docId] === scoreGen) {
+        const pos = docToPos[docId]
+        scores[pos] += weighted
+        if (twoTerms) scores[pos] *= 2
+        else posTermCount[pos]++
+        matchBits[pos] |= mBit
+      } else {
+        const pos = matchedCount++
+        stamp[docId] = scoreGen
+        docToPos[docId] = pos
+        matchedDocs[pos] = docId
+        scores[pos] = weighted
+        if (!twoTerms) posTermCount[pos] = 1
+        matchBits[pos] = mBit
+      }
+    }
+  }
+
+  return matchedCount
+}
+
 function scoreSingleExactTermFast(
   ctx: FlatSearchContext,
   scratch: FlatScratch,
@@ -553,19 +654,28 @@ function scoreSingleExactTermFast(
 
     if (numFields === 1) {
       // Single-field exact search: each doc appears once and nothing reads `stamp` or `docToPos` afterwards.
-      if (fieldCount === 1) {
-        for (let i = off; i < end; i++) {
-          const docId = allDocIds[i] | 0
-          const tf = allFreqs[i] | 0
-          const fl = fieldLengthMatrix[docId] >>> 0
-          const pos = matchedCount++
-          matchedDocs[pos] = docId
-          scores[pos] =
-            factor *
-            (idf *
-              (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
-          matchBits[pos] = mBit
-        }
+      if (
+        fieldCount === 1 &&
+        allDocIds instanceof Uint16Array &&
+        allFreqs instanceof Uint8Array &&
+        fieldLengthMatrix instanceof Uint8Array
+      ) {
+        matchedCount = scoreCompactExact(
+          allDocIds,
+          allFreqs,
+          fieldLengthMatrix,
+          scratch,
+          off,
+          end,
+          factor,
+          idf,
+          k,
+          dParam,
+          k1,
+          oneMinusB,
+          fBOverAvg,
+          mBit,
+        )
       } else {
         for (let i = off; i < end; i++) {
           const docId = allDocIds[i] | 0
@@ -635,7 +745,6 @@ function scoreDirectOrSingleField(
   specDerivedStart: Int32Array,
   derivedTerms: readonly DerivedTerm[],
   specs: readonly { termBoost: number }[],
-  uniqueTermIdx: Int32Array,
   fields: ActiveFields,
   k: number,
   dParam: number,
@@ -655,6 +764,9 @@ function scoreDirectOrSingleField(
   const fBOverAvg = fields.bOverAvg[0]
   const stamp = scratch.stamp
   const docToPos = scratch.docToPos
+  // Specs are distinct here. With two terms an overlap fixes the final
+  // multiplier, so we can apply it immediately and skip the count pass.
+  const twoTerms = scoreSpecsCount === 2
   let matchedCount = 0
 
   for (let s = 0; s < scoreSpecsCount; s++) {
@@ -674,59 +786,35 @@ function scoreDirectOrSingleField(
     const scores = scratch.scores
     const matchBits = scratch.matchBits
     const posTermCount = scratch.posTermCount
-    const posTermMask = scratch.posTermMask
     const idf = bm25Idf(len, documentCount)
     const factor = dt.weight * specs[s].termBoost * fBoost
-    const uBit = 1 << uniqueTermIdx[s]
     const mBit = 1 << s
 
-    if (fieldCount === 1) {
-      if (matchedCount === 0) {
-        for (let i = off; i < end; i++) {
-          const docId = allDocIds[i] | 0
-          const tf = allFreqs[i] | 0
-          const fl = fieldLengthMatrix[docId] >>> 0
-          const pos = matchedCount++
-          stamp[docId] = scoreGen
-          docToPos[docId] = pos
-          matchedDocs[pos] = docId
-          scores[pos] =
-            factor *
-            (idf *
-              (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
-          posTermCount[pos] = 1
-          posTermMask[pos] = uBit
-          matchBits[pos] = mBit
-        }
-      } else {
-        for (let i = off; i < end; i++) {
-          const docId = allDocIds[i] | 0
-          const tf = allFreqs[i] | 0
-          const fl = fieldLengthMatrix[docId] >>> 0
-          const weighted =
-            factor *
-            (idf *
-              (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
-          if (stamp[docId] === scoreGen) {
-            const pos = docToPos[docId]
-            scores[pos] += weighted
-            if ((posTermMask[pos] & uBit) === 0) {
-              posTermMask[pos] |= uBit
-              posTermCount[pos]++
-            }
-            matchBits[pos] |= mBit
-          } else {
-            const pos = matchedCount++
-            stamp[docId] = scoreGen
-            docToPos[docId] = pos
-            matchedDocs[pos] = docId
-            scores[pos] = weighted
-            posTermCount[pos] = 1
-            posTermMask[pos] = uBit
-            matchBits[pos] = mBit
-          }
-        }
-      }
+    if (
+      fieldCount === 1 &&
+      allDocIds instanceof Uint16Array &&
+      allFreqs instanceof Uint8Array &&
+      fieldLengthMatrix instanceof Uint8Array
+    ) {
+      matchedCount = scoreCompactOr(
+        allDocIds,
+        allFreqs,
+        fieldLengthMatrix,
+        scratch,
+        off,
+        end,
+        factor,
+        idf,
+        k,
+        dParam,
+        k1,
+        oneMinusB,
+        fBOverAvg,
+        mBit,
+        scoreGen,
+        twoTerms,
+        matchedCount,
+      )
     } else if (matchedCount === 0) {
       for (let i = off; i < end; i++) {
         const docId = allDocIds[i] | 0
@@ -739,8 +827,7 @@ function scoreDirectOrSingleField(
         scores[pos] =
           factor *
           (idf * (dParam + (tf * k1) / (tf + k * (oneMinusB + fBOverAvg * fl))))
-        posTermCount[pos] = 1
-        posTermMask[pos] = uBit
+        if (!twoTerms) posTermCount[pos] = 1
         matchBits[pos] = mBit
       }
     } else {
@@ -754,10 +841,8 @@ function scoreDirectOrSingleField(
         if (stamp[docId] === scoreGen) {
           const pos = docToPos[docId]
           scores[pos] += weighted
-          if ((posTermMask[pos] & uBit) === 0) {
-            posTermMask[pos] |= uBit
-            posTermCount[pos]++
-          }
+          if (twoTerms) scores[pos] *= 2
+          else posTermCount[pos]++
           matchBits[pos] |= mBit
         } else {
           const pos = matchedCount++
@@ -765,8 +850,7 @@ function scoreDirectOrSingleField(
           docToPos[docId] = pos
           matchedDocs[pos] = docId
           scores[pos] = weighted
-          posTermCount[pos] = 1
-          posTermMask[pos] = uBit
+          if (!twoTerms) posTermCount[pos] = 1
           matchBits[pos] = mBit
         }
       }
@@ -1142,7 +1226,6 @@ function executeFlatStringQuery(
       specDerivedStart,
       derivedTerms,
       specs,
-      uniqueTermIdx,
       fields,
       k,
       dParam,
@@ -1561,7 +1644,11 @@ function executeFlatStringQuery(
   }
 
   // Apply multi-term quality multiplier: finalScore = score * (uniqueQueryTerms.length || 1)
-  if (isMultiSpec && matchedCount > 0) {
+  if (
+    isMultiSpec &&
+    matchedCount > 0 &&
+    !(useDirectOr && scoreSpecsCount === 2)
+  ) {
     const scores = scratch.scores
     const posTermCount = scratch.posTermCount
     for (let p = 0; p < matchedCount; p++) {
@@ -1778,7 +1865,7 @@ export function flatSearch(
     const count = res.matchedCount
     if (count === 0) return []
 
-    const scoreView = scratch.scores.subarray(0, count)
+    const scores = scratch.scores
 
     if (
       limit !== undefined &&
@@ -1788,9 +1875,9 @@ export function flatSearch(
       if (filter == null) {
         if (limit === 1) {
           let best = 0
-          let bestScore = scoreView[0]
+          let bestScore = scores[0]
           for (let i = 1; i < count; i++) {
-            const s = scoreView[i]
+            const s = scores[i]
             if (s > bestScore) {
               best = i
               bestScore = s
@@ -1798,10 +1885,7 @@ export function flatSearch(
           }
           return [materializeFlatPos(ctx, scratch, res, best, matchInfo)]
         }
-        const top =
-          limit < count / 2
-            ? topRankIndices(scoreView, limit)
-            : sortedPositions(scoreView, count).subarray(0, limit)
+        const top = rankResultPrefix(scores, limit, count)
         const out = new Array<SearchResult>(limit)
         for (let i = 0; i < limit; i++) {
           out[i] = materializeFlatPos(ctx, scratch, res, top[i], matchInfo)
@@ -1809,7 +1893,7 @@ export function flatSearch(
         return out
       }
 
-      if (allEqualScores(scoreView, count)) {
+      if (allEqualScores(scores, count)) {
         const out: SearchResult[] = []
         for (let i = 0; i < count; i++) {
           const r = materializeFlatPos(ctx, scratch, res, i, matchInfo)
@@ -1822,7 +1906,10 @@ export function flatSearch(
       }
 
       const out: SearchResult[] = []
-      for (const batch of rankedCandidateBatches(scoreView, limit)) {
+      for (const batch of rankedCandidateBatches(
+        scores.subarray(0, count),
+        limit,
+      )) {
         for (let i = 0; i < batch.length; i++) {
           const r = materializeFlatPos(ctx, scratch, res, batch[i], matchInfo)
           if (filter(r)) {
@@ -1851,8 +1938,8 @@ export function flatSearch(
         if (!equal && count > 1) out.sort(byScore)
         return limit !== undefined && limit < count ? out.slice(0, limit) : out
       }
-      const equal = allEqualScores(scoreView, count)
-      const order = equal ? null : sortedPositions(scoreView, count)
+      const equal = allEqualScores(scores, count)
+      const order = equal ? null : sortedPositions(scores, count)
       const out = new Array<SearchResult>(count)
       for (let i = 0; i < count; i++) {
         const pos = order === null ? i : order[i]
@@ -1913,8 +2000,8 @@ export function flatSearchPage(
       const total = matches.length
       if (offset >= total || limit === 0) return { results: [], total }
       const end = Math.min(total, offset + (limit ?? total))
-      const matchScores = Float64Array.from(matches, (r) => r.score)
-      const order = rankResultWindow(matchScores, offset, end)
+      const matchScores = collectMatchScores(matches)
+      const order = rankResultWindow(matchScores, offset, end, total)
       const results = new Array<SearchResult>(order.length)
       for (let i = 0; i < order.length; i++) results[i] = matches[order[i]]
       return { results, total }
@@ -1942,8 +2029,8 @@ export function flatSearchPage(
         total: count,
       }
     }
-    const scoreView = scratch.scores.subarray(0, count)
-    const order = rankResultWindow(scoreView, offset, end)
+    const scores = scratch.scores
+    const order = rankResultWindow(scores, offset, end, count)
     const results = new Array<SearchResult>(order.length)
     for (let i = 0; i < order.length; i++) {
       results[i] = materializeFlatPos(ctx, scratch, res, order[i], matchInfo)
@@ -1972,9 +2059,9 @@ export function flatAutoSuggest(
     const count = res.matchedCount
     if (count === 0) return []
 
-    const scoreView = scratch.scores.subarray(0, count)
-    const equal = allEqualScores(scoreView, count)
-    const order = equal || count <= 1 ? null : sortedPositions(scoreView, count)
+    const scores = scratch.scores
+    const equal = allEqualScores(scores, count)
+    const order = equal || count <= 1 ? null : sortedPositions(scores, count)
 
     const suggestions = new Map<
       string,
@@ -1986,7 +2073,7 @@ export function flatAutoSuggest(
       let sum = -0
       for (let i = 0; i < count; i++) {
         const pos = order === null ? i : order[i]
-        sum += scoreView[pos]
+        sum += scores[pos]
       }
       return [{ suggestion: term, terms: [term], score: sum / count }]
     }
@@ -1998,7 +2085,7 @@ export function flatAutoSuggest(
 
     for (let i = 0; i < count; i++) {
       const pos = order === null ? i : order[i]
-      const score = scoreView[pos]
+      const score = scores[pos]
       let phrase: string
       let terms: string[] | null = null
 

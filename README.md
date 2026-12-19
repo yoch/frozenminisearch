@@ -35,26 +35,26 @@ FrozenMiniSearch is for the common production path where search data changes els
 
 Internally it uses packed radix postings, typed arrays, and columnar stored fields instead of large JavaScript object graphs. The result is a search engine tuned for resident efficiency, fast loads, and repeatable serving workflows.
 
-<!-- vs-reference:start — pnpm bench:readme -->
+<!-- vs-reference:start -->
 ### Measured vs MiniSearch
 
 Same corpora, same BM25-style queries, MiniSearch 7.2.0 as the reference.
 
 | Scenario | Docs | Index RAM | Binary size | Load JSON | Load binary | Freeze import | Search p50 |
 |----------|-----:|-----------|------------:|----------:|------------:|--------------:|-----------:|
-| Divina, with stored text | 14,097 | 4.72 vs 16.1 MB (~71% less) | ~71% less | 86 ms | 51 ms | 92 ms | ~44% faster |
-| Divina, index only | 14,097 | 4.62 vs 14.9 MB (~69% less) | ~75% less | 95 ms | 19 ms | 98 ms | ~38% faster |
-| Giant vocabulary (50k terms) | 50,000 | 1.44 vs 47.2 MB (~97% less) | ~81% less | 225 ms | 47 ms | 209 ms | ~51% faster |
-| Dense numeric ids | 100,000 | 4.14 vs 91.3 MB (~96% less) | ~73% less | 519 ms | 66 ms | 452 ms | ~54% faster |
-| Generic string ids | 100,000 | 4.91 vs 91.3 MB (~95% less) | ~74% less | 583 ms | 91 ms | 431 ms | ~53% faster |
-| Uint16 doc id boundary | 65,535 | 2.39 vs 58.6 MB (~96% less) | ~77% less | 336 ms | 51 ms | 291 ms | ~68% faster |
-| Uint32 doc id boundary | 65,536 | 3.01 vs 58.6 MB (~95% less) | ~74% less | 352 ms | 54 ms | 302 ms | ~72% faster |
+| Divina, with stored text | 14,097 | 2.02 vs 16.0 MB (~87% less) | ~73% less | 26 ms | 8.3 ms | 23 ms | ~71% faster |
+| Divina, index only | 14,097 | 1.12 vs 14.8 MB (~92% less) | ~76% less | 24 ms | 4.1 ms | 23 ms | ~41% faster |
+| Giant vocabulary (50k terms) | 50,000 | 1.44 vs 47.2 MB (~97% less) | ~82% less | 52 ms | 9.3 ms | 47 ms | ~58% faster |
+| Dense numeric ids | 100,000 | 4.14 vs 91.3 MB (~95% less) | ~83% less | 108 ms | 16 ms | 89 ms | ~80% faster |
+| Generic string ids | 100,000 | 8.40 vs 91.3 MB (~91% less) | ~83% less | 122 ms | 20 ms | 86 ms | ~81% faster |
+| Uint16 doc id boundary | 65,535 | 2.40 vs 58.6 MB (~96% less) | ~83% less | 80 ms | 13 ms | 58 ms | ~83% faster |
+| Uint32 doc id boundary | 65,536 | 3.03 vs 58.6 MB (~95% less) | ~84% less | 79 ms | 15 ms | 63 ms | ~83% faster |
 
-Load JSON = `MiniSearch.loadJSON` on the same `toJSON` snapshot. Load binary = `loadBinarySync` after `saveBinarySync`. Freeze import = one-time `FrozenMiniSearch.fromJSON` (not the hot reload path).
+Index RAM = MiniSearch after `addAll` vs FrozenMiniSearch reloaded with `loadBinarySync` after one query (the serving state). Load JSON = `MiniSearch.loadJSON` on the same `toJSON` snapshot. Load binary = `loadBinarySync` after `saveBinarySync`. Freeze import = one-time `FrozenMiniSearch.fromJSON` (not the hot reload path).
 
-Across this full run, frozen is faster on **27/27** search cases. Divina `inferno` (exact, paired p50): mutable 16.0 µs → frozen 9.9 µs (**-6 µs**, ratio 0.68).
+Across this full run, frozen is faster on **27/27** search cases. Divina `inferno` (exact, paired p50): mutable 3.4 µs → frozen 1.2 µs (**-2 µs**, ratio 0.36).
 
-Numbers are from `benchmarks/baselines/reference.json` @ `1340b95`, captured 2026-10-29 on Node v24.18.0, 3 runs per scenario. Heap protocol v4 (isolated scenario processes, in-process trials, median+MAD; totalResident = heapUsed + external on both sides) — trend, not exact accounting. Index RAM column shows — for scenarios outside the heap allowlist.
+Numbers are from `benchmarks/baselines/reference.json` @ `f3638ba`, captured 2026-12-19 on an Apple M5 Pro with Node v26.15.0, 3 runs per scenario. Heap protocol v4 (isolated scenario processes, in-process trials, median+MAD; totalResident = heapUsed + external on both sides) — trend, not exact accounting. Index RAM column shows — for scenarios outside the heap allowlist.
 
 Detailed tables for all 13 scenarios (search, load, migrate, heap, drift, …): **[benchmarks/VS_REFERENCE.md](benchmarks/VS_REFERENCE.md)**.
 <!-- vs-reference:end -->
@@ -391,7 +391,6 @@ pnpm bench                                 # quick smoke (dev profile)
 pnpm bench:run                             # full suite (regression profile)
 NODE_OPTIONS='--expose-gc' node benchmarks/framework/cli.mjs run --profile=vs-reference
 pnpm bench:record && pnpm bench:diff       # capture then diff vs reference.json
-node benchmarks/scripts/generate-readme-comparison.mjs --from=benchmarks/baselines/latest.json
 ```
 
 ---

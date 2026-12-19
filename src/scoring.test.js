@@ -10,6 +10,9 @@ import {
   finalizeRawSearchResults,
   finalizeSearchResults,
   finalizeSearchPage,
+  ranksBefore,
+  sortRankIndices,
+  topRankIndices,
 } from './scoring'
 import { defaultSearchOptions } from './searchDefaults'
 
@@ -614,5 +617,343 @@ describe('finalizeSearchResults limit', () => {
     })
     expect(results).toEqual(full.slice(-2))
     expect(visited).toEqual(full.map((r) => r.id))
+  })
+})
+
+describe('sortRankIndices and topRankIndices', () => {
+  const refSort = (scores, indices) =>
+    Array.from(indices).sort((a, b) => (ranksBefore(scores, a, b) ? -1 : 1))
+
+  const makeScores = (n, seed, buckets = 0) => {
+    const scores = new Float64Array(n)
+    let state = seed >>> 0
+    for (let i = 0; i < n; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      scores[i] = buckets > 0 ? state % buckets : state / 0xffffffff
+    }
+    return scores
+  }
+
+  test.each([0, 1, 2, 15, 16, 17, 31, 32, 33, 64, 100])(
+    'sortRankIndices matches reference sort for size %i (distinct and heavy ties)',
+    (n) => {
+      for (const buckets of [0, 3, 1]) {
+        const scores = makeScores(n, 42 + n * 7 + buckets, buckets)
+        const input = Int32Array.from({ length: n }, (_, i) => i)
+        const expected = refSort(scores, input)
+        const actual = sortRankIndices(scores, input, n)
+        expect(actual).toBe(input)
+        expect(Array.from(actual)).toEqual(expected)
+      }
+    },
+  )
+
+  test('sortRankIndices sorts a subarray slice without touching trailing entries', () => {
+    const scores = makeScores(60, 99, 5)
+    const backing = Int32Array.from({ length: 60 }, (_, i) => (i * 7) % 60)
+    const slice = backing.subarray(10, 43) // length 33
+    const beforeHead = Array.from(backing.subarray(0, 10))
+    const beforeTail = Array.from(backing.subarray(43))
+    const expected = refSort(scores, slice)
+    sortRankIndices(scores, slice, slice.length)
+    expect(Array.from(slice)).toEqual(expected)
+    expect(Array.from(backing.subarray(0, 10))).toEqual(beforeHead)
+    expect(Array.from(backing.subarray(43))).toEqual(beforeTail)
+
+    // Partial count < indices.length leaves indices[count..] untouched
+    const partial = Int32Array.from({ length: 25 }, (_, i) => i)
+    const expPartial = refSort(scores, partial.subarray(0, 17))
+    sortRankIndices(scores, partial, 17)
+    expect(Array.from(partial.subarray(0, 17))).toEqual(expPartial)
+    expect(Array.from(partial.subarray(17))).toEqual([
+      17, 18, 19, 20, 21, 22, 23, 24,
+    ])
+  })
+
+  test('sortRankIndices terminates and preserves all indices as a permutation on NaN and -0 scores', () => {
+    const scores = new Float64Array([
+      1,
+      Number.NaN,
+      -0,
+      0,
+      Number.NaN,
+      2,
+      -0,
+      0,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      Number.NaN,
+      1,
+      0,
+      -0,
+      3,
+      2,
+      1,
+      Number.NaN,
+      0.5,
+      1,
+    ])
+    const input = Int32Array.from({ length: scores.length }, (_, i) => i)
+    sortRankIndices(scores, input, scores.length)
+    expect(Array.from(input).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: scores.length }, (_, i) => i),
+    )
+  })
+
+  test.each([1, 2, 10, 16, 17, 32, 33])(
+    'topRankIndices matches reference sort top-%i on distinct and heavily tied scores',
+    (k) => {
+      for (const buckets of [0, 3, 1]) {
+        const scores = makeScores(80, 123 + k * 13 + buckets, buckets)
+        const all = Int32Array.from({ length: scores.length }, (_, i) => i)
+        const expected = refSort(scores, all).slice(0, k)
+        expect(Array.from(topRankIndices(scores, k))).toEqual(expected)
+      }
+    },
+  )
+
+  test('topRankIndices handles k = 0, k >= scores.length, empty scores, and signed-zero / Infinity ties', () => {
+    expect(Array.from(topRankIndices(new Float64Array([1, 2, 3]), 0))).toEqual(
+      [],
+    )
+    expect(Array.from(topRankIndices(new Float64Array(0), 0))).toEqual([])
+    expect(Array.from(topRankIndices(new Float64Array(0), 3))).toEqual([
+      0, 0, 0,
+    ])
+
+    const small = new Float64Array([1, 3, 2, 3])
+    expect(Array.from(topRankIndices(small, 4))).toEqual([1, 3, 2, 0])
+    expect(Array.from(topRankIndices(small, 6)).slice(0, 4)).toEqual([
+      1, 3, 2, 0,
+    ])
+
+    const special = new Float64Array([
+      -0,
+      0,
+      Number.NEGATIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+      -0,
+      0,
+      1,
+    ])
+    const all = Int32Array.from({ length: special.length }, (_, i) => i)
+    expect(Array.from(topRankIndices(special, 5))).toEqual(
+      refSort(special, all).slice(0, 5),
+    )
+
+    // Large heavily-tied array (realistic BM25 distribution)
+    const large = makeScores(2000, 999, 12)
+    const allLarge = Int32Array.from({ length: large.length }, (_, i) => i)
+    expect(Array.from(topRankIndices(large, 10))).toEqual(
+      refSort(large, allLarge).slice(0, 10),
+    )
+  })
+
+  test('differential parity: new topRankIndices matches historical implementation across distributions, edge values, and NaN', () => {
+    // Verbatim historical single-loop implementation from docs/bun-aot @ bb0ffee
+    const historicalTopRankIndices = (scores, k) => {
+      const heap = new Int32Array(k)
+      if (k <= 0) return heap
+      const len = scores.length
+      let size = 0
+      let worstIdx = 0
+      let worstScore = 0
+      for (let entry = 0; entry < len; entry++) {
+        if (size < k) {
+          let i = size++
+          heap[i] = entry
+          const sEntry = scores[entry]
+          while (i > 0) {
+            const parent = (i - 1) >> 1
+            const pIdx = heap[parent]
+            const sParent = scores[pIdx]
+            if (!(sParent > sEntry || (sParent === sEntry && pIdx < entry)))
+              break
+            heap[i] = pIdx
+            heap[parent] = entry
+            i = parent
+          }
+          if (size === k) {
+            worstIdx = heap[0]
+            worstScore = scores[worstIdx]
+          }
+        } else {
+          const sEntry = scores[entry]
+          if (
+            sEntry > worstScore ||
+            (sEntry === worstScore && entry < worstIdx)
+          ) {
+            heap[0] = entry
+            let i = 0
+            for (;;) {
+              const left = (i << 1) + 1
+              if (left >= size) break
+              const right = left + 1
+              let worst = left
+              let wIdx = heap[left]
+              let wScore = scores[wIdx]
+              if (right < size) {
+                const rIdx = heap[right]
+                const rScore = scores[rIdx]
+                if (wScore > rScore || (wScore === rScore && wIdx < rIdx)) {
+                  worst = right
+                  wIdx = rIdx
+                  wScore = rScore
+                }
+              }
+              if (!(sEntry > wScore || (sEntry === wScore && entry < wIdx)))
+                break
+              heap[i] = wIdx
+              heap[worst] = entry
+              i = worst
+            }
+            worstIdx = heap[0]
+            worstScore = scores[worstIdx]
+          }
+        }
+      }
+      for (let end = size - 1; end > 0; end--) {
+        const moved = heap[end]
+        heap[end] = heap[0]
+        heap[0] = moved
+        const sMoved = scores[moved]
+        let i = 0
+        for (;;) {
+          const left = (i << 1) + 1
+          if (left >= end) break
+          const right = left + 1
+          let worst = left
+          let wIdx = heap[left]
+          let wScore = scores[wIdx]
+          if (right < end) {
+            const rIdx = heap[right]
+            const rScore = scores[rIdx]
+            if (wScore > rScore || (wScore === rScore && wIdx < rIdx)) {
+              worst = right
+              wIdx = rIdx
+              wScore = rScore
+            }
+          }
+          if (!(sMoved > wScore || (sMoved === wScore && moved < wIdx))) break
+          heap[i] = wIdx
+          heap[worst] = moved
+          i = worst
+        }
+      }
+      return heap
+    }
+
+    const ascending = Float64Array.from({ length: 64 }, (_, i) => i * 0.25)
+    const descending = Float64Array.from(
+      { length: 64 },
+      (_, i) => (64 - i) * 0.25,
+    )
+    const allEqual = new Float64Array(64).fill(42)
+    const signedAndInf = new Float64Array([
+      -0,
+      0,
+      Number.NEGATIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+      -1,
+      1,
+      Number.POSITIVE_INFINITY,
+      -0,
+      0,
+      Number.NEGATIVE_INFINITY,
+      0.5,
+      -0.5,
+      1,
+      1,
+      -0,
+      0,
+    ])
+    const orderedDistributions = [
+      new Float64Array(0),
+      new Float64Array([7]),
+      makeScores(64, 1001, 0),
+      makeScores(64, 2002, 4),
+      makeScores(128, 3003, 2),
+      ascending,
+      descending,
+      allEqual,
+      signedAndInf,
+    ]
+
+    for (const scores of orderedDistributions) {
+      const all = Int32Array.from({ length: scores.length }, (_, i) => i)
+      const ref = refSort(scores, all)
+      const ks = [
+        0,
+        1,
+        2,
+        3,
+        7,
+        10,
+        16,
+        17,
+        32,
+        scores.length - 1,
+        scores.length,
+        scores.length + 3,
+      ]
+      for (const k of ks) {
+        if (k < 0) continue
+        const actual = Array.from(topRankIndices(scores, k))
+        const hist = Array.from(historicalTopRankIndices(scores, k))
+        expect(actual).toEqual(hist)
+        // Strict ranking contract applies for 0 <= k <= scores.length on total-order scores
+        if (k <= scores.length) {
+          expect(actual).toEqual(ref.slice(0, k))
+        }
+      }
+    }
+
+    // Separate historical parity check for NaN-containing arrays (NaN breaks total order,
+    // so we check exact parity with the historical implementation rather than refSort).
+    const withNaN = [
+      new Float64Array([
+        Number.NaN,
+        1,
+        2,
+        Number.NaN,
+        0,
+        -0,
+        Number.POSITIVE_INFINITY,
+        Number.NEGATIVE_INFINITY,
+        3,
+        Number.NaN,
+        2,
+        1,
+      ]),
+      new Float64Array([
+        1,
+        2,
+        3,
+        Number.NaN,
+        4,
+        5,
+        Number.NaN,
+        Number.NaN,
+        6,
+        2,
+      ]),
+      new Float64Array(16).fill(Number.NaN),
+    ]
+    for (const scores of withNaN) {
+      for (const k of [0, 1, 2, 4, 7, scores.length, scores.length + 2]) {
+        expect(Array.from(topRankIndices(scores, k))).toEqual(
+          Array.from(historicalTopRankIndices(scores, k)),
+        )
+      }
+    }
+  })
+
+  test('sortRankIndices handles already-sorted scores and ties in O(n) without losing order', () => {
+    const scores = new Float64Array(64)
+    for (let i = 0; i < 64; i++) scores[i] = 100 - Math.floor(i / 4)
+    const input = Int32Array.from({ length: 64 }, (_, i) => i)
+    const expected = refSort(scores, input)
+    expect(Array.from(sortRankIndices(scores, input, 64))).toEqual(expected)
   })
 })

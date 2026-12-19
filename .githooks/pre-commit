@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fast pre-commit feedback using Bun's built-in lint (canary) and fmt.
+# Fast pre-commit feedback using Bun's built-in lint and fmt (Bun 1.5.0 or newer).
 # Fixes and re-stages what it can; blocks the commit on unfixable errors.
 # --no-script: without it, `bun lint` / `bun fmt` run the package.json scripts.
 bun lint --no-script --staged --fix src || exit 1

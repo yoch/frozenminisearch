@@ -7,7 +7,7 @@ import {
   decodeFrozenSnapshot,
   BINARY_MAGIC_V5,
   readMsv5SnapshotCompressionMeta,
-} from '../binaryFormat'
+} from '../../testSupport/msv5TestHelpers'
 import {
   CODEC_RAW,
   CODEC_ZLIB,
@@ -24,7 +24,7 @@ import {
 } from './binaryMsv5Constants'
 import { overflowFrequencies } from '../../benchmarks/benchmarkScenarios.js'
 import { crc32Buffer, crc32Update } from '../binaryIo'
-import { encodeFrozenSnapshotMsv5 } from './binaryMsv5Encode'
+import { encodeFrozenSnapshotMsv5 } from '../../testSupport/msv5TestHelpers'
 import {
   assembleMsv5File,
   loadMsv5Sections,

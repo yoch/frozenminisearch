@@ -1,5 +1,4 @@
 import { decodeLeafSlot, packedIndexArray } from './layout'
-import { labelSlice } from './strings'
 import type { PackedIndexArray, PackedRadixTreeData } from './types'
 
 /**
@@ -86,7 +85,9 @@ export function reconstructTermFromIndex(
   let node = metadata.leafNodeByTermIndex[termIndex]
   while (node !== 0) {
     const ei = metadata.parentEdge[node]
-    result = labelSlice(heap, edgeLabelStart[ei], edgeLabelLength[ei]) + result
+    result =
+      heap.slice(edgeLabelStart[ei], edgeLabelStart[ei] + edgeLabelLength[ei]) +
+      result
     node = metadata.parentNode[node]
   }
   return result

@@ -75,9 +75,6 @@ switch (cmd) {
       scriptArgs.filter(a => a !== '--run'),
     ))
     break
-  case 'history':
-    process.exit(runNode(join(root, 'benchmarks/scripts/record-history.mjs')))
-    break
   case 'micro':
     process.exit(runNode(join(root, 'benchmarks/micro/run.mjs')))
     break

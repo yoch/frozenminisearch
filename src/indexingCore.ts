@@ -16,8 +16,12 @@ export function resolveIndexingOptions<T>(
 
 export function buildFieldIds(fields: string[]): { [key: string]: number } {
   const fieldIds: { [key: string]: number } = Object.create(null)
+  let nextFieldId = 0
   for (let i = 0; i < fields.length; i++) {
-    fieldIds[fields[i]] = i
+    const f = fields[i]
+    if (!Object.hasOwn(fieldIds, f)) {
+      fieldIds[f] = nextFieldId++
+    }
   }
   return fieldIds
 }
@@ -27,7 +31,8 @@ function accumulateProcessedTerm(
   processedTerm: string | string[] | false | null | undefined,
 ): void {
   if (Array.isArray(processedTerm)) {
-    for (const t of processedTerm) {
+    for (let i = 0; i < processedTerm.length; i++) {
+      const t = processedTerm[i]
       localFreqs.set(t, (localFreqs.get(t) || 0) + 1)
     }
   } else if (processedTerm) {
@@ -38,7 +43,7 @@ function accumulateProcessedTerm(
 /** Single-code-point form of the default `split` pattern; the source of truth for delimiter classes. */
 const DEFAULT_DELIMITER_CODE_POINT = /^[\n\r\p{Z}\p{P}]$/u
 
-const LATIN1_DELIMITER = new Uint8Array(256)
+export const LATIN1_DELIMITER = new Uint8Array(256)
 for (let c = 0; c < 256; c++) {
   LATIN1_DELIMITER[c] = DEFAULT_DELIMITER_CODE_POINT.test(
     String.fromCharCode(c),
@@ -67,7 +72,7 @@ function isBmpDelimiter(c: number): boolean {
 }
 
 /** Code units of the delimiter code point at `i`, or 0 when it belongs to a token. */
-function delimiterWidthAt(text: string, i: number): number {
+export function delimiterWidthAt(text: string, i: number): number {
   const c = text.charCodeAt(i)
   if (c < 256) return LATIN1_DELIMITER[c]
   if (c >= 0xd800 && c <= 0xdbff) {
@@ -80,13 +85,6 @@ function delimiterWidthAt(text: string, i: number): number {
   return isBmpDelimiter(c) ? 1 : 0
 }
 
-function isSurrogatePairAt(text: string, i: number): boolean {
-  const c = text.charCodeAt(i)
-  if (c < 0xd800 || c > 0xdbff) return false
-  const next = text.charCodeAt(i + 1)
-  return next >= 0xdc00 && next <= 0xdfff
-}
-
 /**
  * True only for the library default tokenizer reference. Custom tokenizers — including
  * split-equivalent wrappers — always take the two-phase indexing path.
@@ -95,6 +93,12 @@ export function isDefaultTokenize(
   tokenize: IndexingOptions<unknown>['tokenize'],
 ): boolean {
   return tokenize === getFrozenDefault('tokenize')
+}
+
+export function isDefaultProcessTerm(
+  processTerm: IndexingOptions<unknown>['processTerm'],
+): boolean {
+  return processTerm === getFrozenDefault('processTerm')
 }
 
 /** Same tokens as `text.split(/[\n\r\p{Z}\p{P}]+/u)`, including empty leading/trailing tokens. */
@@ -106,15 +110,48 @@ function forEachDefaultToken(
   let start = 0
   let i = 0
   while (i < n) {
-    let width = delimiterWidthAt(text, i)
+    const c = text.charCodeAt(i)
+    if (c < 256) {
+      if (LATIN1_DELIMITER[c] === 0) {
+        i++
+        continue
+      }
+      const runStart = i
+      i++
+      while (i < n) {
+        const c2 = text.charCodeAt(i)
+        if (c2 < 256) {
+          if (LATIN1_DELIMITER[c2] === 0) break
+          i++
+        } else {
+          const w = delimiterWidthAt(text, i) | 0
+          if (w === 0) break
+          i += w
+        }
+      }
+      onToken(text.slice(start, runStart))
+      start = i
+      continue
+    }
+    const width = delimiterWidthAt(text, i) | 0
     if (width === 0) {
-      i += isSurrogatePairAt(text, i) ? 2 : 1
+      if (c >= 0xd800 && c <= 0xdbff) {
+        const next = text.charCodeAt(i + 1)
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          i += 2
+          continue
+        }
+      }
+      i++
       continue
     }
     const runStart = i
-    do {
-      i += width
-    } while (i < n && (width = delimiterWidthAt(text, i)) !== 0)
+    i += width
+    while (i < n) {
+      const w = delimiterWidthAt(text, i) | 0
+      if (w === 0) break
+      i += w
+    }
     onToken(text.slice(start, runStart))
     start = i
   }
@@ -140,7 +177,11 @@ export function tokenizeFieldInto(
   }
   const tokens = tokenize(text, fieldName)
   out.length = 0
-  for (const token of tokens) out.push(token)
+  if (Array.isArray(tokens)) {
+    for (let i = 0; i < tokens.length; i++) out.push(tokens[i])
+  } else {
+    for (const token of tokens as Iterable<string>) out.push(token)
+  }
 }
 
 export type FieldTermCollectResult = {
@@ -150,6 +191,111 @@ export type FieldTermCollectResult = {
   indexedTermCount: number
 }
 
+/**
+ * Zero-closure fast path when both `tokenize` and `processTerm` are the library defaults.
+ */
+function collectDefaultLowercaseFieldTermFreqsInto(
+  localFreqs: Map<string, number>,
+  rawTokenScratch: Set<string>,
+  text: string,
+): FieldTermCollectResult {
+  if (typeof text !== 'string') {
+    if ((text as unknown) instanceof String) text = String(text)
+    else throw new TypeError('FrozenMiniSearch: field text must be a string')
+  }
+  localFreqs.clear()
+  const n = text.length
+  let start = 0
+  let i = 0
+  let hasEmptyToken = false
+  let useRawSet = false
+  let tokenHasUpperOrNonAscii = false
+
+  while (i <= n) {
+    let runEnd = i
+    const isEnd = i === n
+    if (!isEnd) {
+      const c = text.charCodeAt(i)
+      if (c < 128) {
+        if (LATIN1_DELIMITER[c] === 0) {
+          if (c >= 65 && c <= 90) tokenHasUpperOrNonAscii = true
+          i++
+          continue
+        }
+        runEnd = i
+        i++
+        while (i < n) {
+          const c2 = text.charCodeAt(i)
+          if (c2 < 256) {
+            if (LATIN1_DELIMITER[c2] === 0) break
+            i++
+          } else {
+            const w = delimiterWidthAt(text, i) | 0
+            if (w === 0) break
+            i += w
+          }
+        }
+      } else {
+        const width = delimiterWidthAt(text, i) | 0
+        if (width === 0) {
+          tokenHasUpperOrNonAscii = true
+          if (c >= 0xd800 && c <= 0xdbff) {
+            const next = text.charCodeAt(i + 1)
+            if (next >= 0xdc00 && next <= 0xdfff) {
+              i += 2
+              continue
+            }
+          }
+          i++
+          continue
+        }
+        runEnd = i
+        i += width
+        while (i < n) {
+          const w = delimiterWidthAt(text, i) | 0
+          if (w === 0) break
+          i += w
+        }
+      }
+    }
+
+    // Inline emitToken(start, runEnd) — zero closure allocation!
+    if (start === runEnd) {
+      hasEmptyToken = true
+      if (useRawSet) rawTokenScratch.add('')
+    } else {
+      const raw = text.slice(start, runEnd)
+      let term: string
+      if (tokenHasUpperOrNonAscii) {
+        term = raw.toLowerCase()
+        if (term !== raw && !useRawSet) {
+          rawTokenScratch.clear()
+          for (const k of localFreqs.keys()) rawTokenScratch.add(k)
+          if (hasEmptyToken) rawTokenScratch.add('')
+          useRawSet = true
+        }
+      } else {
+        term = raw
+      }
+      if (useRawSet) rawTokenScratch.add(raw)
+      if (term) {
+        const prev = localFreqs.get(term)
+        localFreqs.set(term, prev === undefined ? 1 : prev + 1)
+      }
+    }
+    tokenHasUpperOrNonAscii = false
+    start = i
+    if (isEnd) break
+  }
+
+  return {
+    fieldLength: useRawSet
+      ? rawTokenScratch.size
+      : localFreqs.size + (hasEmptyToken ? 1 : 0),
+    indexedTermCount: localFreqs.size,
+  }
+}
+
 function collectDefaultFieldTermFreqsInto(
   localFreqs: Map<string, number>,
   rawTokenScratch: Set<string>,
@@ -157,6 +303,13 @@ function collectDefaultFieldTermFreqsInto(
   fieldName: string,
   processTerm: IndexingOptions<unknown>['processTerm'],
 ): FieldTermCollectResult {
+  if (isDefaultProcessTerm(processTerm)) {
+    return collectDefaultLowercaseFieldTermFreqsInto(
+      localFreqs,
+      rawTokenScratch,
+      text,
+    )
+  }
   localFreqs.clear()
   rawTokenScratch.clear()
   forEachDefaultToken(text, (token) => {
@@ -178,7 +331,8 @@ function collectTokenArrayFieldTermFreqsInto(
 ): FieldTermCollectResult {
   localFreqs.clear()
   rawTokenScratch.clear()
-  for (const token of tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
     rawTokenScratch.add(token)
     accumulateProcessedTerm(localFreqs, processTerm(token, fieldName))
   }

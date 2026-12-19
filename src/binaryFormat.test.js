@@ -12,7 +12,7 @@ import {
   validateFrozenSnapshot,
   crc32Buffer,
   BINARY_MAGIC_V5,
-} from './binaryFormat'
+} from '../testSupport/msv5TestHelpers'
 import {
   CODEC_RAW,
   CODEC_ZLIB,

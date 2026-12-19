@@ -1,29 +1,30 @@
 {
-  "capturedAt": "2026-10-29T16:27:39.656Z",
-  "node": "v24.18.0",
-  "packageVersion": "1.12.2",
+  "capturedAt": "2026-12-19T15:45:42.644Z",
+  "node": "v26.15.0",
+  "packageVersion": "1.14.0",
   "minisearchVersion": "7.2.0",
   "gcExposed": true,
   "git": {
-    "commit": "1340b95ff9d93b3415ef8e99a8470a3ea9bcd875",
-    "commitShort": "1340b95",
-    "branch": "master",
+    "commit": "f3638bae20fdb34ea3b41718f33c3045253f6c19",
+    "commitShort": "f3638ba",
+    "branch": "agent/mini-release-1.14.0",
     "dirty": false,
     "trackedDirty": false,
-    "commitDate": "2026-10-29T18:27:10+02:00",
-    "subject": "Restore tree-order fuzzy visits with a bit-parallel Levenshtein automaton.",
-    "parentCommit": "6c81c86ee50388b35818730fc1e7aa6786bad8fe"
+    "commitDate": "2026-12-19T17:43:45+02:00",
+    "subject": "Require Bun 1.5.0 stable instead of a canary.",
+    "parentCommit": "070ae7657f65856ec2b5fad9e5e2f5301adafc2f"
   },
-  "recordKind": "reference",
+  "recordKind": "clean-commit",
   "runs": 3,
   "searchIterations": 20,
   "benchSurfaces": [
+    "build",
     "search",
     "search-levels",
-    "memory",
-    "build",
     "save",
     "load",
+    "memory",
+    "breakdown",
     "migrate",
     "drift"
   ],
@@ -40,7 +41,7 @@
   },
   "heapBenchProtocol": {
     "version": 4,
-    "trials": 3,
+    "trials": 7,
     "gcPasses": 3,
     "isolated": "per-scenario",
     "inProcessTrials": true,
@@ -77,32 +78,32 @@
         "txt"
       ],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "indexing": {
-        "addAllMs": 133.56,
-        "toJSONMs": 104.24,
-        "freezeMs": 91.72,
-        "fromDocumentsMs": 115.04,
-        "jsonSerializeMs": 148.37,
-        "saveBinaryMs": 113.18,
+        "addAllMs": 39.26,
+        "toJSONMs": 21.79,
+        "freezeMs": 23.11,
+        "fromDocumentsMs": 25.42,
+        "jsonSerializeMs": 32.72,
+        "saveBinaryMs": 41.95,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
         "json": 2.308,
-        "binary": 0.665,
-        "binaryVsJsonSavingPct": 71.2
+        "binary": 0.635,
+        "binaryVsJsonSavingPct": 72.5
       },
       "loadMs": {
-        "json": 86.03,
-        "binary": 51.25,
-        "binaryVsJsonSavingPct": 40.4
+        "json": 26.26,
+        "binary": 8.27,
+        "binaryVsJsonSavingPct": 68.5
       },
       "memoryBreakdown": {
         "termCount": 13497,
@@ -140,12 +141,12 @@
           "query": "inferno",
           "batchSize": 97,
           "searchIterations": 50,
-          "mutableP50": 0.016,
-          "frozenP50": 0.0099,
-          "mutableP95": 0.0327,
-          "frozenP95": 0.0246,
-          "pairedRatioP50": 0.6817,
-          "frozenP50VsMutablePct": -38.1,
+          "mutableP50": 0.0034,
+          "frozenP50": 0.0012,
+          "mutableP95": 0.0058,
+          "frozenP95": 0.0032,
+          "pairedRatioP50": 0.3593,
+          "frozenP50VsMutablePct": -64.7,
           "belowSearchFloor": true
         },
         {
@@ -153,12 +154,12 @@
           "query": "inferno paradiso",
           "batchSize": 108,
           "searchIterations": 50,
-          "mutableP50": 0.0178,
-          "frozenP50": 0.0159,
-          "mutableP95": 0.0317,
-          "frozenP95": 0.0257,
-          "pairedRatioP50": 0.8668,
-          "frozenP50VsMutablePct": -10.7,
+          "mutableP50": 0.0043,
+          "frozenP50": 0.0006,
+          "mutableP95": 0.0047,
+          "frozenP95": 0.0011,
+          "pairedRatioP50": 0.1538,
+          "frozenP50VsMutablePct": -86,
           "belowSearchFloor": true
         },
         {
@@ -166,12 +167,12 @@
           "query": "infe para",
           "batchSize": 43,
           "searchIterations": 50,
-          "mutableP50": 0.0491,
-          "frozenP50": 0.0267,
-          "mutableP95": 0.0957,
-          "frozenP95": 0.0526,
-          "pairedRatioP50": 0.5318,
-          "frozenP50VsMutablePct": -45.6,
+          "mutableP50": 0.0085,
+          "frozenP50": 0.0014,
+          "mutableP95": 0.012,
+          "frozenP95": 0.003,
+          "pairedRatioP50": 0.1515,
+          "frozenP50VsMutablePct": -83.5,
           "belowSearchFloor": true
         },
         {
@@ -179,25 +180,25 @@
           "query": "infern paradis",
           "batchSize": 23,
           "searchIterations": 20,
-          "mutableP50": 0.131,
-          "frozenP50": 0.0391,
-          "mutableP95": 0.2256,
-          "frozenP95": 0.0814,
-          "pairedRatioP50": 0.2888,
-          "frozenP50VsMutablePct": -70.2,
-          "belowSearchFloor": false
+          "mutableP50": 0.0233,
+          "frozenP50": 0.005,
+          "mutableP95": 0.0271,
+          "frozenP95": 0.0163,
+          "pairedRatioP50": 0.2077,
+          "frozenP50VsMutablePct": -78.5,
+          "belowSearchFloor": true
         },
         {
           "label": "AND_NOT",
           "query": "inferno paradiso",
           "batchSize": 111,
           "searchIterations": 50,
-          "mutableP50": 0.0233,
-          "frozenP50": 0.0181,
-          "mutableP95": 0.0404,
-          "frozenP95": 0.03,
-          "pairedRatioP50": 0.7566,
-          "frozenP50VsMutablePct": -22.3,
+          "mutableP50": 0.0049,
+          "frozenP50": 0.0017,
+          "mutableP95": 0.0052,
+          "frozenP95": 0.0035,
+          "pairedRatioP50": 0.3568,
+          "frozenP50VsMutablePct": -65.3,
           "belowSearchFloor": true
         },
         {
@@ -205,12 +206,12 @@
           "query": "infe para",
           "batchSize": 28,
           "searchIterations": 20,
-          "mutableP50": 0.0521,
-          "frozenP50": 0.0273,
-          "mutableP95": 0.0688,
-          "frozenP95": 0.0415,
-          "pairedRatioP50": 0.506,
-          "frozenP50VsMutablePct": -47.6,
+          "mutableP50": 0.0096,
+          "frozenP50": 0.0038,
+          "mutableP95": 0.0106,
+          "frozenP95": 0.0068,
+          "pairedRatioP50": 0.3965,
+          "frozenP50VsMutablePct": -60.4,
           "belowSearchFloor": true
         },
         {
@@ -218,12 +219,12 @@
           "query": "infe",
           "batchSize": 59,
           "searchIterations": 50,
-          "mutableP50": 0.0376,
-          "frozenP50": 0.0193,
-          "mutableP95": 0.0627,
-          "frozenP95": 0.0311,
-          "pairedRatioP50": 0.5025,
-          "frozenP50VsMutablePct": -48.7,
+          "mutableP50": 0.0069,
+          "frozenP50": 0.003,
+          "mutableP95": 0.0083,
+          "frozenP95": 0.0042,
+          "pairedRatioP50": 0.4344,
+          "frozenP50VsMutablePct": -56.5,
           "belowSearchFloor": true
         },
         {
@@ -231,12 +232,12 @@
           "query": "infern",
           "batchSize": 41,
           "searchIterations": 50,
-          "mutableP50": 0.0597,
-          "frozenP50": 0.018,
-          "mutableP95": 0.0753,
-          "frozenP95": 0.0223,
-          "pairedRatioP50": 0.3003,
-          "frozenP50VsMutablePct": -69.8,
+          "mutableP50": 0.0118,
+          "frozenP50": 0.0036,
+          "mutableP95": 0.0131,
+          "frozenP95": 0.0039,
+          "pairedRatioP50": 0.3023,
+          "frozenP50VsMutablePct": -69.5,
           "belowSearchFloor": true
         }
       ],
@@ -244,228 +245,228 @@
         "exact": {
           "term": "inferno",
           "L0": {
-            "mutableP50": 0.0005,
-            "mutableP95": 0.0009,
-            "frozenP50": 0.0006,
-            "frozenP95": 0.0007,
-            "pairedRatioP50": 0.9553,
-            "frozenP50VsMutablePct": 20,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.7925,
+            "frozenP50VsMutablePct": 0,
             "batchSize": 97
           },
           "L1": {
-            "frozenP50": 0.0063,
-            "frozenP95": 0.0228,
+            "frozenP50": 0.001,
+            "frozenP95": 0.0025,
             "batchSize": 97
           },
           "L2": {
-            "mutableP50": 0.0151,
-            "mutableP95": 0.0249,
-            "frozenP50": 0.0083,
-            "frozenP95": 0.0141,
-            "pairedRatioP50": 0.647,
-            "frozenP50VsMutablePct": -45,
+            "mutableP50": 0.003,
+            "mutableP95": 0.0034,
+            "frozenP50": 0.0009,
+            "frozenP95": 0.0012,
+            "pairedRatioP50": 0.2797,
+            "frozenP50VsMutablePct": -70,
             "batchSize": 97
           }
         },
         "AND": {
           "term": "inferno",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0005,
-            "frozenP50": 0.0003,
-            "frozenP95": 0.0005,
-            "pairedRatioP50": 1.0261,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.9188,
             "frozenP50VsMutablePct": 0,
             "batchSize": 108
           },
           "L1": {
-            "frozenP50": 0.0208,
-            "frozenP95": 0.0392,
+            "frozenP50": 0.0024,
+            "frozenP95": 0.0033,
             "batchSize": 108
           },
           "L2": {
-            "mutableP50": 0.0177,
-            "mutableP95": 0.0305,
-            "frozenP50": 0.0147,
-            "frozenP95": 0.0247,
-            "pairedRatioP50": 0.8125,
-            "frozenP50VsMutablePct": -16.9,
+            "mutableP50": 0.004,
+            "mutableP95": 0.0043,
+            "frozenP50": 0.0006,
+            "frozenP95": 0.0007,
+            "pairedRatioP50": 0.1504,
+            "frozenP50VsMutablePct": -85,
             "batchSize": 108
           }
         },
         "AND+prefix": {
           "term": "infe",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0005,
-            "frozenP50": 0.0003,
-            "frozenP95": 0.0004,
-            "pairedRatioP50": 0.9423,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.973,
             "frozenP50VsMutablePct": 0,
             "batchSize": 43
           },
           "L1": {
-            "frozenP50": 0.0268,
-            "frozenP95": 0.052,
+            "frozenP50": 0.0044,
+            "frozenP95": 0.0056,
             "batchSize": 43
           },
           "L2": {
-            "mutableP50": 0.0443,
-            "mutableP95": 0.0772,
-            "frozenP50": 0.0257,
-            "frozenP95": 0.042,
-            "pairedRatioP50": 0.5447,
-            "frozenP50VsMutablePct": -42,
+            "mutableP50": 0.008,
+            "mutableP95": 0.0088,
+            "frozenP50": 0.001,
+            "frozenP95": 0.0012,
+            "pairedRatioP50": 0.1218,
+            "frozenP50VsMutablePct": -87.5,
             "batchSize": 43
           }
         },
         "AND+fuzzy": {
           "term": "infern",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0003,
-            "frozenP50": 0.0003,
-            "frozenP95": 0.0003,
-            "pairedRatioP50": 0.8831,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.7401,
             "frozenP50VsMutablePct": 0,
             "batchSize": 23
           },
           "L1": {
-            "frozenP50": 0.039,
-            "frozenP95": 0.0554,
+            "frozenP50": 0.0067,
+            "frozenP95": 0.0082,
             "batchSize": 23
           },
           "L2": {
-            "mutableP50": 0.1309,
-            "mutableP95": 0.1971,
-            "frozenP50": 0.0362,
-            "frozenP95": 0.0608,
-            "pairedRatioP50": 0.2682,
-            "frozenP50VsMutablePct": -72.3,
+            "mutableP50": 0.0234,
+            "mutableP95": 0.0299,
+            "frozenP50": 0.0048,
+            "frozenP95": 0.0057,
+            "pairedRatioP50": 0.2039,
+            "frozenP50VsMutablePct": -79.5,
             "batchSize": 23
           }
         },
         "AND_NOT": {
           "term": "inferno",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0004,
-            "frozenP50": 0.0003,
-            "frozenP95": 0.0003,
-            "pairedRatioP50": 0.828,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.837,
             "frozenP50VsMutablePct": 0,
             "batchSize": 111
           },
           "L1": {
-            "frozenP50": 0.018,
-            "frozenP95": 0.0263,
+            "frozenP50": 0.0021,
+            "frozenP95": 0.0025,
             "batchSize": 111
           },
           "L2": {
-            "mutableP50": 0.022,
-            "mutableP95": 0.0364,
-            "frozenP50": 0.0163,
-            "frozenP95": 0.0235,
-            "pairedRatioP50": 0.7328,
-            "frozenP50VsMutablePct": -25.9,
+            "mutableP50": 0.0048,
+            "mutableP95": 0.0051,
+            "frozenP50": 0.0017,
+            "frozenP95": 0.0024,
+            "pairedRatioP50": 0.3435,
+            "frozenP50VsMutablePct": -64.6,
             "batchSize": 111
           }
         },
         "AND_NOT+prefix": {
           "term": "infe",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0007,
-            "frozenP50": 0.0002,
-            "frozenP95": 0.0004,
-            "pairedRatioP50": 0.8573,
-            "frozenP50VsMutablePct": -33.3,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.7522,
+            "frozenP50VsMutablePct": 0,
             "batchSize": 28
           },
           "L1": {
-            "frozenP50": 0.0368,
-            "frozenP95": 0.0444,
+            "frozenP50": 0.0032,
+            "frozenP95": 0.0039,
             "batchSize": 28
           },
           "L2": {
-            "mutableP50": 0.0503,
-            "mutableP95": 0.1007,
-            "frozenP50": 0.0274,
-            "frozenP95": 0.0461,
-            "pairedRatioP50": 0.5276,
-            "frozenP50VsMutablePct": -45.5,
+            "mutableP50": 0.0096,
+            "mutableP95": 0.0107,
+            "frozenP50": 0.0038,
+            "frozenP95": 0.0271,
+            "pairedRatioP50": 0.3936,
+            "frozenP50VsMutablePct": -60.4,
             "batchSize": 28
           }
         },
         "prefix": {
           "term": "infe",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0004,
-            "frozenP50": 0.0002,
-            "frozenP95": 0.0004,
-            "pairedRatioP50": 0.869,
-            "frozenP50VsMutablePct": -33.3,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.8434,
+            "frozenP50VsMutablePct": 0,
             "batchSize": 59
           },
           "L1": {
-            "frozenP50": 0.0146,
-            "frozenP95": 0.0236,
+            "frozenP50": 0.0024,
+            "frozenP95": 0.003,
             "batchSize": 59
           },
           "L2": {
-            "mutableP50": 0.0373,
-            "mutableP95": 0.0691,
-            "frozenP50": 0.0187,
-            "frozenP95": 0.0334,
-            "pairedRatioP50": 0.4849,
-            "frozenP50VsMutablePct": -49.9,
+            "mutableP50": 0.0069,
+            "mutableP95": 0.0076,
+            "frozenP50": 0.003,
+            "frozenP95": 0.0035,
+            "pairedRatioP50": 0.4358,
+            "frozenP50VsMutablePct": -56.5,
             "batchSize": 59
           }
         },
         "fuzzy": {
           "term": "infern",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0006,
-            "frozenP50": 0.0002,
-            "frozenP95": 0.0003,
-            "pairedRatioP50": 0.8144,
-            "frozenP50VsMutablePct": -33.3,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.802,
+            "frozenP50VsMutablePct": 0,
             "batchSize": 41
           },
           "L1": {
-            "frozenP50": 0.0147,
-            "frozenP95": 0.0225,
+            "frozenP50": 0.003,
+            "frozenP95": 0.0033,
             "batchSize": 41
           },
           "L2": {
-            "mutableP50": 0.0609,
-            "mutableP95": 0.0766,
-            "frozenP50": 0.0182,
-            "frozenP95": 0.025,
-            "pairedRatioP50": 0.2938,
-            "frozenP50VsMutablePct": -70.1,
+            "mutableP50": 0.0118,
+            "mutableP95": 0.0126,
+            "frozenP50": 0.0034,
+            "frozenP95": 0.0037,
+            "pairedRatioP50": 0.2916,
+            "frozenP50VsMutablePct": -71.2,
             "batchSize": 41
           }
         }
       },
       "summary": {
-        "diskBinaryVsJsonSavingPct": 71.2,
-        "loadBinaryVsJsonSavingPct": 40.4,
-        "searchFrozenP50AvgGainPct": 44.1,
-        "heapFrozenVsMutableSavingPct": 70.7
+        "diskBinaryVsJsonSavingPct": 72.5,
+        "loadBinaryVsJsonSavingPct": 68.5,
+        "searchFrozenP50AvgGainPct": 70.6,
+        "heapFrozenVsMutableSavingPct": 94.9
       },
       "heapMb": {
-        "mutable": 16.121,
-        "frozen": 4.135,
-        "mutableTotalResident": 16.121,
-        "frozenTotalResident": 4.725,
-        "frozenVsMutableSavingPct": 70.7,
-        "frozenVsMutableHeapOnlySavingPct": 74.4,
+        "mutable": 15.953,
+        "frozen": 0.269,
+        "mutableTotalResident": 15.953,
+        "frozenTotalResident": 0.808,
+        "frozenVsMutableSavingPct": 94.9,
+        "frozenVsMutableHeapOnlySavingPct": 98.3,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -477,31 +478,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 1.47,
-        "loadBinaryTotalResident": 2.009,
-        "loadBinarySteadyTotalResident": 2.443
+        "loadBinary": 1.469,
+        "loadBinaryTotalResident": 2.008,
+        "loadBinarySteadyTotalResident": 2.021
       },
       "heapSkipped": null,
       "heapStability": {
         "mutableMadMb": 0.001,
-        "frozenMadMb": 0.02,
+        "frozenMadMb": 0.016,
         "mutableTotalResidentMadMb": 0.001,
-        "frozenTotalResidentMadMb": 0.02
+        "frozenTotalResidentMadMb": 0.016
       },
       "memoryMb": {
         "mutable": {
-          "heapUsed": 16.121,
+          "heapUsed": 15.953,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 1.855,
-          "totalResidentApprox": 16.121
+          "rss": 3,
+          "totalResidentApprox": 15.953
         },
         "frozen": {
-          "heapUsed": 4.135,
-          "external": 0.591,
-          "arrayBuffers": 0.591,
-          "rss": 0.422,
-          "totalResidentApprox": 4.725
+          "heapUsed": 0.269,
+          "external": 0.539,
+          "arrayBuffers": 0.539,
+          "rss": 0.078,
+          "totalResidentApprox": 0.808
         }
       }
     },
@@ -514,32 +515,32 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "indexing": {
-        "addAllMs": 121.65,
-        "toJSONMs": 104.33,
-        "freezeMs": 98.06,
-        "fromDocumentsMs": 112.28,
-        "jsonSerializeMs": 125.27,
-        "saveBinaryMs": 55.82,
+        "addAllMs": 38.08,
+        "toJSONMs": 20.57,
+        "freezeMs": 23.25,
+        "fromDocumentsMs": 23.81,
+        "jsonSerializeMs": 30.84,
+        "saveBinaryMs": 22.07,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
         "json": 1.556,
-        "binary": 0.394,
-        "binaryVsJsonSavingPct": 74.7
+        "binary": 0.375,
+        "binaryVsJsonSavingPct": 75.9
       },
       "loadMs": {
-        "json": 94.74,
-        "binary": 18.71,
-        "binaryVsJsonSavingPct": 80.3
+        "json": 24,
+        "binary": 4.09,
+        "binaryVsJsonSavingPct": 83
       },
       "memoryBreakdown": {
         "termCount": 13497,
@@ -577,12 +578,12 @@
           "query": "inferno",
           "batchSize": 177,
           "searchIterations": 50,
-          "mutableP50": 0.0132,
-          "frozenP50": 0.0088,
-          "mutableP95": 0.0269,
-          "frozenP95": 0.0158,
-          "pairedRatioP50": 0.6555,
-          "frozenP50VsMutablePct": -33.3,
+          "mutableP50": 0.0029,
+          "frozenP50": 0.0009,
+          "mutableP95": 0.0055,
+          "frozenP95": 0.0022,
+          "pairedRatioP50": 0.3284,
+          "frozenP50VsMutablePct": -69,
           "belowSearchFloor": true
         },
         {
@@ -590,12 +591,12 @@
           "query": "infe",
           "batchSize": 30,
           "searchIterations": 20,
-          "mutableP50": 0.0476,
-          "frozenP50": 0.0276,
-          "mutableP95": 0.0729,
-          "frozenP95": 0.0478,
-          "pairedRatioP50": 0.5382,
-          "frozenP50VsMutablePct": -42,
+          "mutableP50": 0.008,
+          "frozenP50": 0.007,
+          "mutableP95": 0.0113,
+          "frozenP95": 0.0092,
+          "pairedRatioP50": 0.878,
+          "frozenP50VsMutablePct": -12.5,
           "belowSearchFloor": true
         }
       ],
@@ -603,72 +604,72 @@
         "exact": {
           "term": "inferno",
           "L0": {
-            "mutableP50": 0.0004,
-            "mutableP95": 0.0006,
-            "frozenP50": 0.0003,
-            "frozenP95": 0.0006,
-            "pairedRatioP50": 0.7966,
-            "frozenP50VsMutablePct": -25,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.8515,
+            "frozenP50VsMutablePct": 0,
             "batchSize": 177
           },
           "L1": {
-            "frozenP50": 0.0068,
-            "frozenP95": 0.0128,
+            "frozenP50": 0.001,
+            "frozenP95": 0.0016,
             "batchSize": 177
           },
           "L2": {
-            "mutableP50": 0.0127,
-            "mutableP95": 0.0208,
-            "frozenP50": 0.0078,
-            "frozenP95": 0.0113,
-            "pairedRatioP50": 0.6242,
-            "frozenP50VsMutablePct": -38.6,
+            "mutableP50": 0.0026,
+            "mutableP95": 0.0031,
+            "frozenP50": 0.0009,
+            "frozenP95": 0.001,
+            "pairedRatioP50": 0.3355,
+            "frozenP50VsMutablePct": -65.4,
             "batchSize": 177
           }
         },
         "prefix": {
           "term": "infe",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0007,
-            "frozenP50": 0.0003,
-            "frozenP95": 0.0006,
-            "pairedRatioP50": 1.0658,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.9479,
             "frozenP50VsMutablePct": 0,
             "batchSize": 30
           },
           "L1": {
-            "frozenP50": 0.024,
-            "frozenP95": 0.0452,
+            "frozenP50": 0.0036,
+            "frozenP95": 0.0047,
             "batchSize": 30
           },
           "L2": {
-            "mutableP50": 0.0386,
-            "mutableP95": 0.0799,
-            "frozenP50": 0.0192,
-            "frozenP95": 0.0341,
-            "pairedRatioP50": 0.4851,
-            "frozenP50VsMutablePct": -50.3,
+            "mutableP50": 0.0074,
+            "mutableP95": 0.0105,
+            "frozenP50": 0.0034,
+            "frozenP95": 0.0042,
+            "pairedRatioP50": 0.4601,
+            "frozenP50VsMutablePct": -54.1,
             "batchSize": 30
           }
         }
       },
       "summary": {
-        "diskBinaryVsJsonSavingPct": 74.7,
-        "loadBinaryVsJsonSavingPct": 80.3,
-        "searchFrozenP50AvgGainPct": 37.7,
-        "heapFrozenVsMutableSavingPct": 69.1
+        "diskBinaryVsJsonSavingPct": 75.9,
+        "loadBinaryVsJsonSavingPct": 83,
+        "searchFrozenP50AvgGainPct": 40.7,
+        "heapFrozenVsMutableSavingPct": 95.3
       },
       "heapMb": {
-        "mutable": 14.937,
-        "frozen": 4.029,
-        "mutableTotalResident": 14.937,
-        "frozenTotalResident": 4.62,
-        "frozenVsMutableSavingPct": 69.1,
-        "frozenVsMutableHeapOnlySavingPct": 73,
+        "mutable": 14.764,
+        "frozen": 0.16,
+        "mutableTotalResident": 14.764,
+        "frozenTotalResident": 0.7,
+        "frozenVsMutableSavingPct": 95.3,
+        "frozenVsMutableHeapOnlySavingPct": 98.9,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -680,31 +681,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 0.588,
+        "loadBinary": 0.587,
         "loadBinaryTotalResident": 1.127,
-        "loadBinarySteadyTotalResident": 1.568
+        "loadBinarySteadyTotalResident": 1.124
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0.007,
-        "frozenMadMb": 0.019,
-        "mutableTotalResidentMadMb": 0.007,
-        "frozenTotalResidentMadMb": 0.019
+        "mutableMadMb": 0.002,
+        "frozenMadMb": 0.015,
+        "mutableTotalResidentMadMb": 0.002,
+        "frozenTotalResidentMadMb": 0.015
       },
       "memoryMb": {
         "mutable": {
-          "heapUsed": 14.937,
+          "heapUsed": 14.764,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 1.324,
-          "totalResidentApprox": 14.937
+          "rss": 2.469,
+          "totalResidentApprox": 14.764
         },
         "frozen": {
-          "heapUsed": 4.029,
-          "external": 0.591,
-          "arrayBuffers": 0.591,
-          "rss": 0.156,
-          "totalResidentApprox": 4.62
+          "heapUsed": 0.16,
+          "external": 0.539,
+          "arrayBuffers": 0.539,
+          "rss": 0.125,
+          "totalResidentApprox": 0.7
         }
       }
     },
@@ -717,38 +718,38 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "summary": {
-        "diskBinaryVsJsonSavingPct": 81,
-        "loadBinaryVsJsonSavingPct": 79.1,
-        "searchFrozenP50AvgGainPct": 50.5,
-        "heapFrozenVsMutableSavingPct": 96.9
+        "diskBinaryVsJsonSavingPct": 82.2,
+        "loadBinaryVsJsonSavingPct": 82.2,
+        "searchFrozenP50AvgGainPct": 57.7,
+        "heapFrozenVsMutableSavingPct": 78.8
       },
       "indexing": {
-        "addAllMs": 222.38,
-        "fromDocumentsMs": 186.22,
-        "toJSONMs": 202.98,
-        "freezeMs": 208.51,
-        "jsonSerializeMs": 279.35,
-        "saveBinaryMs": 64.42,
+        "addAllMs": 50.73,
+        "fromDocumentsMs": 38.32,
+        "toJSONMs": 32.56,
+        "freezeMs": 47.16,
+        "jsonSerializeMs": 49.76,
+        "saveBinaryMs": 34.1,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
         "json": 4.207,
-        "binary": 0.8,
-        "binaryVsJsonSavingPct": 81
+        "binary": 0.748,
+        "binaryVsJsonSavingPct": 82.2
       },
       "loadMs": {
-        "json": 225.06,
-        "binary": 47.12,
-        "binaryVsJsonSavingPct": 79.1
+        "json": 52.12,
+        "binary": 9.28,
+        "binaryVsJsonSavingPct": 82.2
       },
       "search": [
         {
@@ -756,12 +757,12 @@
           "query": "unique12345",
           "batchSize": 256,
           "searchIterations": 50,
-          "mutableP50": 0.0065,
-          "frozenP50": 0.0044,
-          "mutableP95": 0.0136,
-          "frozenP95": 0.0138,
-          "pairedRatioP50": 0.7428,
-          "frozenP50VsMutablePct": -32.3,
+          "mutableP50": 0.0009,
+          "frozenP50": 0.0007,
+          "mutableP95": 0.0012,
+          "frozenP95": 0.0019,
+          "pairedRatioP50": 0.7862,
+          "frozenP50VsMutablePct": -23.7,
           "belowSearchFloor": true
         },
         {
@@ -769,12 +770,12 @@
           "query": "unique1 common",
           "batchSize": 1,
           "searchIterations": 20,
-          "mutableP50": 115.8228,
-          "frozenP50": 66.9955,
-          "mutableP95": 146.5052,
-          "frozenP95": 82.7573,
-          "pairedRatioP50": 0.5826,
-          "frozenP50VsMutablePct": -42.2,
+          "mutableP50": 24.8796,
+          "frozenP50": 7.9216,
+          "mutableP95": 57.8485,
+          "frozenP95": 9.6557,
+          "pairedRatioP50": 0.32,
+          "frozenP50VsMutablePct": -68.2,
           "belowSearchFloor": false
         },
         {
@@ -782,12 +783,12 @@
           "query": "unique1 common",
           "batchSize": 4,
           "searchIterations": 20,
-          "mutableP50": 36.6564,
-          "frozenP50": 0.0346,
-          "mutableP95": 42.3296,
-          "frozenP95": 0.0467,
-          "pairedRatioP50": 0.0009,
-          "frozenP50VsMutablePct": -99.9,
+          "mutableP50": 8.9335,
+          "frozenP50": 0.0528,
+          "mutableP95": 14.4166,
+          "frozenP95": 0.0656,
+          "pairedRatioP50": 0.0058,
+          "frozenP50VsMutablePct": -99.4,
           "belowSearchFloor": false
         },
         {
@@ -795,12 +796,12 @@
           "query": "unique1",
           "batchSize": 1,
           "searchIterations": 20,
-          "mutableP50": 44.4744,
-          "frozenP50": 32.1704,
-          "mutableP95": 53.6917,
-          "frozenP95": 38.7126,
-          "pairedRatioP50": 0.7091,
-          "frozenP50VsMutablePct": -27.7,
+          "mutableP50": 7.067,
+          "frozenP50": 4.1674,
+          "mutableP95": 8.1595,
+          "frozenP95": 4.9805,
+          "pairedRatioP50": 0.5987,
+          "frozenP50VsMutablePct": -41,
           "belowSearchFloor": false
         }
       ],
@@ -808,104 +809,104 @@
         "exact": {
           "term": "unique12345",
           "L0": {
-            "mutableP50": 0.0004,
-            "mutableP95": 0.0007,
-            "frozenP50": 0.0003,
-            "frozenP95": 0.0005,
-            "pairedRatioP50": 0.6973,
-            "frozenP50VsMutablePct": -23,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.8049,
+            "frozenP50VsMutablePct": -16.7,
             "batchSize": 256
           },
           "L1": {
-            "frozenP50": 0.0049,
-            "frozenP95": 0.0079,
+            "frozenP50": 0.0005,
+            "frozenP95": 0.0009,
             "batchSize": 256
           },
           "L2": {
-            "mutableP50": 0.0045,
-            "mutableP95": 0.0063,
-            "frozenP50": 0.0028,
-            "frozenP95": 0.0044,
-            "pairedRatioP50": 0.6341,
-            "frozenP50VsMutablePct": -36.5,
+            "mutableP50": 0.0006,
+            "mutableP95": 0.0007,
+            "frozenP50": 0.0006,
+            "frozenP95": 0.0008,
+            "pairedRatioP50": 0.9799,
+            "frozenP50VsMutablePct": -1.5,
             "batchSize": 256
           }
         },
         "AND+prefix": {
           "term": "unique1",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0005,
-            "frozenP50": 0.0004,
-            "frozenP95": 0.0006,
-            "pairedRatioP50": 1.0851,
-            "frozenP50VsMutablePct": 5.3,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0,
+            "frozenP95": 0,
+            "pairedRatioP50": 0.506,
+            "frozenP50VsMutablePct": -49.4,
             "batchSize": 1
           },
           "L1": {
-            "frozenP50": 74.274,
-            "frozenP95": 178.656,
+            "frozenP50": 10.6326,
+            "frozenP95": 40.0598,
             "batchSize": 1
           },
           "L2": {
-            "mutableP50": 120.4566,
-            "mutableP95": 291.4977,
-            "frozenP50": 65.6089,
-            "frozenP95": 79.859,
-            "pairedRatioP50": 0.5593,
-            "frozenP50VsMutablePct": -45.5,
+            "mutableP50": 24.7024,
+            "mutableP95": 50.2033,
+            "frozenP50": 7.7787,
+            "frozenP95": 9.7015,
+            "pairedRatioP50": 0.321,
+            "frozenP50VsMutablePct": -68.5,
             "batchSize": 1
           }
         },
         "AND_NOT": {
           "term": "unique1",
           "L0": {
-            "mutableP50": 0.0002,
-            "mutableP95": 0.0002,
-            "frozenP50": 0.0002,
-            "frozenP95": 0.0002,
-            "pairedRatioP50": 1.1167,
-            "frozenP50VsMutablePct": 12.8,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 1,
+            "frozenP50VsMutablePct": 0,
             "batchSize": 4
           },
           "L1": {
-            "frozenP50": 0.0178,
-            "frozenP95": 0.0436,
+            "frozenP50": 0.0019,
+            "frozenP95": 0.0036,
             "batchSize": 4
           },
           "L2": {
-            "mutableP50": 39.1953,
-            "mutableP95": 59.5533,
-            "frozenP50": 0.0389,
-            "frozenP95": 0.0656,
-            "pairedRatioP50": 0.0009,
-            "frozenP50VsMutablePct": -99.9,
+            "mutableP50": 8.6292,
+            "mutableP95": 17.3761,
+            "frozenP50": 0.0482,
+            "frozenP95": 0.057,
+            "pairedRatioP50": 0.0056,
+            "frozenP50VsMutablePct": -99.4,
             "batchSize": 4
           }
         },
         "prefix": {
           "term": "unique1",
           "L0": {
-            "mutableP50": 0.0002,
-            "mutableP95": 0.0005,
-            "frozenP50": 0.0002,
-            "frozenP95": 0.0005,
-            "pairedRatioP50": 1.0212,
-            "frozenP50VsMutablePct": 1.9,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.506,
+            "frozenP50VsMutablePct": -49.4,
             "batchSize": 1
           },
           "L1": {
-            "frozenP50": 26.7095,
-            "frozenP95": 117.1939,
+            "frozenP50": 3.9762,
+            "frozenP95": 20.8298,
             "batchSize": 1
           },
           "L2": {
-            "mutableP50": 46.5319,
-            "mutableP95": 62.1622,
-            "frozenP50": 31.939,
-            "frozenP95": 43.2079,
-            "pairedRatioP50": 0.6761,
-            "frozenP50VsMutablePct": -31.4,
+            "mutableP50": 7.1664,
+            "mutableP95": 7.9882,
+            "frozenP50": 4.0882,
+            "frozenP95": 5.311,
+            "pairedRatioP50": 0.5702,
+            "frozenP50VsMutablePct": -43,
             "batchSize": 1
           }
         }
@@ -917,14 +918,14 @@
       },
       "heapMb": {
         "mutable": 47.201,
-        "frozen": 0.062,
+        "frozen": 8.449,
         "mutableTotalResident": 47.201,
-        "frozenTotalResident": 1.444,
-        "frozenVsMutableSavingPct": 96.9,
-        "frozenVsMutableHeapOnlySavingPct": 99.9,
+        "frozenTotalResident": 10.022,
+        "frozenVsMutableSavingPct": 78.8,
+        "frozenVsMutableHeapOnlySavingPct": 82.1,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -936,31 +937,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 0.087,
-        "loadBinaryTotalResident": 1.47,
-        "loadBinarySteadyTotalResident": 1.437
+        "loadBinary": 0.077,
+        "loadBinaryTotalResident": 1.46,
+        "loadBinarySteadyTotalResident": 1.442
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0,
-        "frozenMadMb": 0.005,
-        "mutableTotalResidentMadMb": 0,
-        "frozenTotalResidentMadMb": 0.005
+        "mutableMadMb": 0.001,
+        "frozenMadMb": 0.003,
+        "mutableTotalResidentMadMb": 0.001,
+        "frozenTotalResidentMadMb": 0.003
       },
       "memoryMb": {
         "mutable": {
           "heapUsed": 47.201,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 10.645,
+          "rss": 10.875,
           "totalResidentApprox": 47.201
         },
         "frozen": {
-          "heapUsed": 0.062,
-          "external": 1.383,
-          "arrayBuffers": 1.383,
-          "rss": 0.012,
-          "totalResidentApprox": 1.444
+          "heapUsed": 8.449,
+          "external": 1.574,
+          "arrayBuffers": 1.574,
+          "rss": 0.609,
+          "totalResidentApprox": 10.022
         }
       },
       "memoryBreakdown": {
@@ -1005,21 +1006,21 @@
         "txt"
       ],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "indexing": {
-        "addAllMs": 1320.34,
-        "toJSONMs": 31.33,
-        "freezeMs": 47.58,
-        "fromDocumentsMs": 647.68,
-        "jsonSerializeMs": 99.48,
-        "saveBinaryMs": 452.26,
+        "addAllMs": 337.82,
+        "toJSONMs": 5.43,
+        "freezeMs": 10.46,
+        "fromDocumentsMs": 161.71,
+        "jsonSerializeMs": 21.03,
+        "saveBinaryMs": 72.31,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
@@ -1028,9 +1029,9 @@
         "binaryVsJsonSavingPct": 99.4
       },
       "loadMs": {
-        "json": 42.96,
-        "binary": 75.29,
-        "binaryVsJsonSavingPct": -75.3
+        "json": 15.38,
+        "binary": 16.81,
+        "binaryVsJsonSavingPct": -9.3
       },
       "memoryBreakdown": {
         "termCount": 5008,
@@ -1068,12 +1069,12 @@
           "query": "lorem",
           "batchSize": 1,
           "searchIterations": 20,
-          "mutableP50": 4.8604,
-          "frozenP50": 1.4672,
-          "mutableP95": 7.3151,
-          "frozenP95": 4.472,
-          "pairedRatioP50": 0.2978,
-          "frozenP50VsMutablePct": -69.8,
+          "mutableP50": 0.905,
+          "frozenP50": 0.1294,
+          "mutableP95": 0.9393,
+          "frozenP95": 0.2932,
+          "pairedRatioP50": 0.1409,
+          "frozenP50VsMutablePct": -85.7,
           "belowSearchFloor": false
         },
         {
@@ -1081,12 +1082,12 @@
           "query": "lorem ipsum",
           "batchSize": 1,
           "searchIterations": 20,
-          "mutableP50": 9.3006,
-          "frozenP50": 3.3033,
-          "mutableP95": 24.037,
-          "frozenP95": 18.8067,
-          "pairedRatioP50": 0.3645,
-          "frozenP50VsMutablePct": -64.5,
+          "mutableP50": 1.9477,
+          "frozenP50": 0.33,
+          "mutableP95": 2.0333,
+          "frozenP95": 0.6368,
+          "pairedRatioP50": 0.1683,
+          "frozenP50VsMutablePct": -83.1,
           "belowSearchFloor": false
         }
       ],
@@ -1094,72 +1095,72 @@
         "exact": {
           "term": "lorem",
           "L0": {
-            "mutableP50": 0.0002,
-            "mutableP95": 0.0004,
-            "frozenP50": 0.0006,
-            "frozenP95": 0.0008,
-            "pairedRatioP50": 3.253,
-            "frozenP50VsMutablePct": 200,
+            "mutableP50": 0,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0002,
+            "pairedRatioP50": 2.9762,
+            "frozenP50VsMutablePct": null,
             "batchSize": 1
           },
           "L1": {
-            "frozenP50": 1.2091,
-            "frozenP95": 5.0584,
+            "frozenP50": 0.2013,
+            "frozenP95": 0.2228,
             "batchSize": 1
           },
           "L2": {
-            "mutableP50": 4.9479,
-            "mutableP95": 9.6833,
-            "frozenP50": 1.3283,
-            "frozenP95": 9.9655,
-            "pairedRatioP50": 0.2979,
-            "frozenP50VsMutablePct": -73.2,
+            "mutableP50": 0.897,
+            "mutableP95": 1.0292,
+            "frozenP50": 0.1267,
+            "frozenP95": 0.1472,
+            "pairedRatioP50": 0.1414,
+            "frozenP50VsMutablePct": -85.9,
             "batchSize": 1
           }
         },
         "AND": {
           "term": "lorem",
           "L0": {
-            "mutableP50": 0.0001,
-            "mutableP95": 0.0004,
-            "frozenP50": 0.0004,
-            "frozenP95": 0.0004,
-            "pairedRatioP50": 3.1921,
-            "frozenP50VsMutablePct": 300,
+            "mutableP50": 0,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 2.0244,
+            "frozenP50VsMutablePct": null,
             "batchSize": 1
           },
           "L1": {
-            "frozenP50": 3.3776,
-            "frozenP95": 25.842,
+            "frozenP50": 0.6726,
+            "frozenP95": 2.539,
             "batchSize": 1
           },
           "L2": {
-            "mutableP50": 10.3137,
-            "mutableP95": 24.5034,
-            "frozenP50": 3.7857,
-            "frozenP95": 18.0131,
-            "pairedRatioP50": 0.3579,
-            "frozenP50VsMutablePct": -63.3,
+            "mutableP50": 1.9645,
+            "mutableP95": 2.0218,
+            "frozenP50": 0.333,
+            "frozenP95": 0.7238,
+            "pairedRatioP50": 0.1664,
+            "frozenP50VsMutablePct": -83,
             "batchSize": 1
           }
         }
       },
       "summary": {
         "diskBinaryVsJsonSavingPct": 99.4,
-        "loadBinaryVsJsonSavingPct": -75.3,
-        "searchFrozenP50AvgGainPct": 67.1,
+        "loadBinaryVsJsonSavingPct": -9.3,
+        "searchFrozenP50AvgGainPct": 84.4,
         "heapFrozenVsMutableSavingPct": 96.1
       },
       "heapMb": {
-        "mutable": 6.575,
-        "frozen": 0.057,
-        "mutableTotalResident": 6.575,
-        "frozenTotalResident": 0.257,
+        "mutable": 6.568,
+        "frozen": 0.058,
+        "mutableTotalResident": 6.568,
+        "frozenTotalResident": 0.258,
         "frozenVsMutableSavingPct": 96.1,
         "frozenVsMutableHeapOnlySavingPct": 99.1,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -1171,31 +1172,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 23.8,
-        "loadBinaryTotalResident": 24,
-        "loadBinarySteadyTotalResident": 23.989
+        "loadBinary": 23.789,
+        "loadBinaryTotalResident": 23.989,
+        "loadBinarySteadyTotalResident": 23.99
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0.007,
-        "frozenMadMb": 0.006,
-        "mutableTotalResidentMadMb": 0.007,
-        "frozenTotalResidentMadMb": 0.006
+        "mutableMadMb": 0.001,
+        "frozenMadMb": 0.011,
+        "mutableTotalResidentMadMb": 0.001,
+        "frozenTotalResidentMadMb": 0.011
       },
       "memoryMb": {
         "mutable": {
-          "heapUsed": 6.575,
+          "heapUsed": 6.568,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 2.75,
-          "totalResidentApprox": 6.575
+          "rss": 3.11,
+          "totalResidentApprox": 6.568
         },
         "frozen": {
-          "heapUsed": 0.057,
+          "heapUsed": 0.058,
           "external": 0.2,
           "arrayBuffers": 0.2,
-          "rss": 0.125,
-          "totalResidentApprox": 0.257
+          "rss": 0.078,
+          "totalResidentApprox": 0.258
         }
       }
     },
@@ -1217,32 +1218,32 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "indexing": {
-        "addAllMs": 59.69,
-        "toJSONMs": 60.43,
-        "freezeMs": 73.34,
-        "fromDocumentsMs": 50.64,
-        "jsonSerializeMs": 245.36,
-        "saveBinaryMs": 5.77,
+        "addAllMs": 14.2,
+        "toJSONMs": 33.87,
+        "freezeMs": 19.84,
+        "fromDocumentsMs": 11.86,
+        "jsonSerializeMs": 28.82,
+        "saveBinaryMs": 5.82,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
         "json": 0.854,
-        "binary": 0.066,
-        "binaryVsJsonSavingPct": 92.3
+        "binary": 0.045,
+        "binaryVsJsonSavingPct": 94.7
       },
       "loadMs": {
-        "json": 29.33,
-        "binary": 4.41,
-        "binaryVsJsonSavingPct": 85
+        "json": 7.11,
+        "binary": 0.94,
+        "binaryVsJsonSavingPct": 86.8
       },
       "memoryBreakdown": {
         "termCount": 2012,
@@ -1280,12 +1281,12 @@
           "query": "sharedterm",
           "batchSize": 2,
           "searchIterations": 20,
-          "mutableP50": 4.0526,
-          "frozenP50": 1.7097,
-          "mutableP95": 5.5314,
-          "frozenP95": 2.1137,
-          "pairedRatioP50": 0.4255,
-          "frozenP50VsMutablePct": -57.8,
+          "mutableP50": 1.0286,
+          "frozenP50": 0.1478,
+          "mutableP95": 1.0861,
+          "frozenP95": 0.1591,
+          "pairedRatioP50": 0.1422,
+          "frozenP50VsMutablePct": -85.6,
           "belowSearchFloor": false
         },
         {
@@ -1293,12 +1294,12 @@
           "query": "share",
           "batchSize": 2,
           "searchIterations": 20,
-          "mutableP50": 4.1395,
-          "frozenP50": 1.6768,
-          "mutableP95": 7.6697,
-          "frozenP95": 2.8938,
-          "pairedRatioP50": 0.405,
-          "frozenP50VsMutablePct": -59.5,
+          "mutableP50": 1.0373,
+          "frozenP50": 0.3678,
+          "mutableP95": 1.1508,
+          "frozenP95": 0.4442,
+          "pairedRatioP50": 0.354,
+          "frozenP50VsMutablePct": -64.5,
           "belowSearchFloor": false
         }
       ],
@@ -1306,72 +1307,72 @@
         "exact": {
           "term": "sharedterm",
           "L0": {
-            "mutableP50": 0.0002,
-            "mutableP95": 0.0004,
-            "frozenP50": 0.0005,
-            "frozenP95": 0.0008,
-            "pairedRatioP50": 2.6156,
-            "frozenP50VsMutablePct": 150,
+            "mutableP50": 0,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0002,
+            "pairedRatioP50": 2.506,
+            "frozenP50VsMutablePct": null,
             "batchSize": 2
           },
           "L1": {
-            "frozenP50": 1.8255,
-            "frozenP95": 2.3563,
+            "frozenP50": 0.5551,
+            "frozenP95": 0.6,
             "batchSize": 2
           },
           "L2": {
-            "mutableP50": 4.0583,
-            "mutableP95": 6.9991,
-            "frozenP50": 1.7153,
-            "frozenP95": 2.7526,
-            "pairedRatioP50": 0.4242,
-            "frozenP50VsMutablePct": -57.7,
+            "mutableP50": 1.0297,
+            "mutableP95": 1.1144,
+            "frozenP50": 0.1459,
+            "frozenP95": 0.1632,
+            "pairedRatioP50": 0.1416,
+            "frozenP50VsMutablePct": -85.8,
             "batchSize": 2
           }
         },
         "prefix": {
           "term": "share",
           "L0": {
-            "mutableP50": 0.0001,
-            "mutableP95": 0.0003,
-            "frozenP50": 0.0003,
-            "frozenP95": 0.0004,
-            "pairedRatioP50": 2.4238,
-            "frozenP50VsMutablePct": 200,
+            "mutableP50": 0,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 2,
+            "frozenP50VsMutablePct": null,
             "batchSize": 2
           },
           "L1": {
-            "frozenP50": 1.7942,
-            "frozenP95": 2.17,
+            "frozenP50": 0.5501,
+            "frozenP95": 0.6047,
             "batchSize": 2
           },
           "L2": {
-            "mutableP50": 3.9386,
-            "mutableP95": 5.9906,
-            "frozenP50": 1.6703,
-            "frozenP95": 2.8945,
-            "pairedRatioP50": 0.4187,
-            "frozenP50VsMutablePct": -57.6,
+            "mutableP50": 1.036,
+            "mutableP95": 1.1185,
+            "frozenP50": 0.3637,
+            "frozenP95": 0.4451,
+            "pairedRatioP50": 0.3545,
+            "frozenP50VsMutablePct": -64.9,
             "batchSize": 2
           }
         }
       },
       "summary": {
-        "diskBinaryVsJsonSavingPct": 92.3,
-        "loadBinaryVsJsonSavingPct": 85,
-        "searchFrozenP50AvgGainPct": 58.7,
-        "heapFrozenVsMutableSavingPct": 94.4
+        "diskBinaryVsJsonSavingPct": 94.7,
+        "loadBinaryVsJsonSavingPct": 86.8,
+        "searchFrozenP50AvgGainPct": 75.1,
+        "heapFrozenVsMutableSavingPct": 94.3
       },
       "heapMb": {
-        "mutable": 7.115,
-        "frozen": 0.019,
-        "mutableTotalResident": 7.115,
-        "frozenTotalResident": 0.401,
-        "frozenVsMutableSavingPct": 94.4,
+        "mutable": 7.082,
+        "frozen": 0.023,
+        "mutableTotalResident": 7.082,
+        "frozenTotalResident": 0.405,
+        "frozenVsMutableSavingPct": 94.3,
         "frozenVsMutableHeapOnlySavingPct": 99.7,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -1383,31 +1384,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 0.017,
-        "loadBinaryTotalResident": 0.4,
-        "loadBinarySteadyTotalResident": 0.427
+        "loadBinary": 0.023,
+        "loadBinaryTotalResident": 0.406,
+        "loadBinarySteadyTotalResident": 0.402
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0.02,
-        "frozenMadMb": 0.002,
-        "mutableTotalResidentMadMb": 0.02,
-        "frozenTotalResidentMadMb": 0.002
+        "mutableMadMb": 0.001,
+        "frozenMadMb": 0.003,
+        "mutableTotalResidentMadMb": 0.001,
+        "frozenTotalResidentMadMb": 0.003
       },
       "memoryMb": {
         "mutable": {
-          "heapUsed": 7.115,
+          "heapUsed": 7.082,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 0,
-          "totalResidentApprox": 7.115
+          "rss": 0.016,
+          "totalResidentApprox": 7.082
         },
         "frozen": {
-          "heapUsed": 0.019,
+          "heapUsed": 0.023,
           "external": 0.382,
           "arrayBuffers": 0.382,
-          "rss": 0,
-          "totalResidentApprox": 0.401
+          "rss": 0.109,
+          "totalResidentApprox": 0.405
         }
       }
     },
@@ -1420,9 +1421,9 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
@@ -1430,17 +1431,17 @@
       ],
       "summary": {
         "diskBinaryVsJsonSavingPct": 91.8,
-        "loadBinaryVsJsonSavingPct": 88.9,
-        "searchFrozenP50AvgGainPct": 66.9,
-        "heapFrozenVsMutableSavingPct": 95.5
+        "loadBinaryVsJsonSavingPct": 92.7,
+        "searchFrozenP50AvgGainPct": 84.1,
+        "heapFrozenVsMutableSavingPct": 95.4
       },
       "indexing": {
-        "addAllMs": 113.91,
-        "fromDocumentsMs": 60.03,
-        "toJSONMs": 33.57,
-        "freezeMs": 46.9,
-        "jsonSerializeMs": 44.96,
-        "saveBinaryMs": 8.37,
+        "addAllMs": 18.13,
+        "fromDocumentsMs": 12.25,
+        "toJSONMs": 7.31,
+        "freezeMs": 8.36,
+        "jsonSerializeMs": 11.51,
+        "saveBinaryMs": 4.27,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
@@ -1449,9 +1450,9 @@
         "binaryVsJsonSavingPct": 91.8
       },
       "loadMs": {
-        "json": 34.33,
-        "binary": 3.82,
-        "binaryVsJsonSavingPct": 88.9
+        "json": 9.36,
+        "binary": 0.68,
+        "binaryVsJsonSavingPct": 92.7
       },
       "search": [
         {
@@ -1459,12 +1460,12 @@
           "query": "alpha",
           "batchSize": 1,
           "searchIterations": 20,
-          "mutableP50": 9.0705,
-          "frozenP50": 2.8418,
-          "mutableP95": 11.0858,
-          "frozenP95": 3.4824,
-          "pairedRatioP50": 0.3157,
-          "frozenP50VsMutablePct": -68.7,
+          "mutableP50": 1.645,
+          "frozenP50": 0.2376,
+          "mutableP95": 1.6981,
+          "frozenP95": 0.3607,
+          "pairedRatioP50": 0.1446,
+          "frozenP50VsMutablePct": -85.6,
           "belowSearchFloor": false
         },
         {
@@ -1472,12 +1473,12 @@
           "query": "alpha beta",
           "batchSize": 1,
           "searchIterations": 20,
-          "mutableP50": 17.8323,
-          "frozenP50": 6.2062,
-          "mutableP95": 33.1447,
-          "frozenP95": 21.7306,
-          "pairedRatioP50": 0.3414,
-          "frozenP50VsMutablePct": -65.2,
+          "mutableP50": 3.7279,
+          "frozenP50": 0.6446,
+          "mutableP95": 4.4346,
+          "frozenP95": 1.6411,
+          "pairedRatioP50": 0.1729,
+          "frozenP50VsMutablePct": -82.7,
           "belowSearchFloor": false
         }
       ],
@@ -1485,52 +1486,52 @@
         "exact": {
           "term": "alpha",
           "L0": {
-            "mutableP50": 0.0001,
-            "mutableP95": 0.0003,
-            "frozenP50": 0.0004,
-            "frozenP95": 0.0005,
-            "pairedRatioP50": 3.4911,
-            "frozenP50VsMutablePct": 239.6,
+            "mutableP50": 0,
+            "mutableP95": 0.0002,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0002,
+            "pairedRatioP50": 2.9762,
+            "frozenP50VsMutablePct": 197.6,
             "batchSize": 1
           },
           "L1": {
-            "frozenP50": 2.233,
-            "frozenP95": 2.647,
+            "frozenP50": 0.429,
+            "frozenP95": 0.5154,
             "batchSize": 1
           },
           "L2": {
-            "mutableP50": 8.0866,
-            "mutableP95": 12.2999,
-            "frozenP50": 2.6239,
-            "frozenP95": 3.4262,
-            "pairedRatioP50": 0.3102,
-            "frozenP50VsMutablePct": -67.6,
+            "mutableP50": 1.6584,
+            "mutableP95": 1.8646,
+            "frozenP50": 0.2376,
+            "frozenP95": 0.2496,
+            "pairedRatioP50": 0.1428,
+            "frozenP50VsMutablePct": -85.7,
             "batchSize": 1
           }
         },
         "AND": {
           "term": "alpha",
           "L0": {
-            "mutableP50": 0.0001,
-            "mutableP95": 0.0004,
-            "frozenP50": 0.0002,
-            "frozenP95": 0.0003,
-            "pairedRatioP50": 2.0405,
-            "frozenP50VsMutablePct": 104.1,
+            "mutableP50": 0,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 1.0244,
+            "frozenP50VsMutablePct": 48.8,
             "batchSize": 1
           },
           "L1": {
-            "frozenP50": 6.851,
-            "frozenP95": 38.091,
+            "frozenP50": 1.3774,
+            "frozenP95": 20.7048,
             "batchSize": 1
           },
           "L2": {
-            "mutableP50": 20.0169,
-            "mutableP95": 39.5557,
-            "frozenP50": 6.8209,
-            "frozenP95": 24.5102,
-            "pairedRatioP50": 0.3529,
-            "frozenP50VsMutablePct": -65.9,
+            "mutableP50": 3.7723,
+            "mutableP95": 4.6182,
+            "frozenP50": 0.6392,
+            "frozenP95": 1.5221,
+            "pairedRatioP50": 0.1706,
+            "frozenP50VsMutablePct": -83.1,
             "batchSize": 1
           }
         }
@@ -1541,15 +1542,15 @@
         "reason": "expensive search-levels scenario (23.1 ms >= 20 ms)"
       },
       "heapMb": {
-        "mutable": 7.377,
-        "frozen": 0.033,
-        "mutableTotalResident": 7.377,
-        "frozenTotalResident": 0.333,
-        "frozenVsMutableSavingPct": 95.5,
-        "frozenVsMutableHeapOnlySavingPct": 99.6,
+        "mutable": 7.37,
+        "frozen": 0.041,
+        "mutableTotalResident": 7.37,
+        "frozenTotalResident": 0.341,
+        "frozenVsMutableSavingPct": 95.4,
+        "frozenVsMutableHeapOnlySavingPct": 99.4,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -1561,31 +1562,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 0.028,
-        "loadBinaryTotalResident": 0.328,
-        "loadBinarySteadyTotalResident": 0.336
+        "loadBinary": 0.022,
+        "loadBinaryTotalResident": 0.321,
+        "loadBinarySteadyTotalResident": 0.32
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0.006,
-        "frozenMadMb": 0.016,
-        "mutableTotalResidentMadMb": 0.006,
-        "frozenTotalResidentMadMb": 0.016
+        "mutableMadMb": 0.001,
+        "frozenMadMb": 0.011,
+        "mutableTotalResidentMadMb": 0.001,
+        "frozenTotalResidentMadMb": 0.011
       },
       "memoryMb": {
         "mutable": {
-          "heapUsed": 7.377,
+          "heapUsed": 7.37,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 5.094,
-          "totalResidentApprox": 7.377
+          "rss": 5.329,
+          "totalResidentApprox": 7.37
         },
         "frozen": {
-          "heapUsed": 0.033,
+          "heapUsed": 0.041,
           "external": 0.3,
           "arrayBuffers": 0.3,
-          "rss": 0,
-          "totalResidentApprox": 0.333
+          "rss": 0.031,
+          "totalResidentApprox": 0.341
         }
       },
       "memoryBreakdown": {
@@ -1628,21 +1629,21 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "indexing": {
-        "addAllMs": 225.51,
-        "toJSONMs": 1.48,
-        "freezeMs": 7.41,
-        "fromDocumentsMs": 140.68,
-        "jsonSerializeMs": 2.3,
-        "saveBinaryMs": 1.51,
+        "addAllMs": 55.92,
+        "toJSONMs": 0.3,
+        "freezeMs": 1.73,
+        "fromDocumentsMs": 33.16,
+        "jsonSerializeMs": 0.59,
+        "saveBinaryMs": 0.65,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
@@ -1651,9 +1652,9 @@
         "binaryVsJsonSavingPct": 90.1
       },
       "loadMs": {
-        "json": 3.12,
-        "binary": 1.34,
-        "binaryVsJsonSavingPct": 57.1
+        "json": 0.67,
+        "binary": 0.23,
+        "binaryVsJsonSavingPct": 65.7
       },
       "memoryBreakdown": {
         "termCount": 4,
@@ -1691,12 +1692,12 @@
           "query": "alpha",
           "batchSize": 3,
           "searchIterations": 20,
-          "mutableP50": 1.4029,
-          "frozenP50": 0.6908,
-          "mutableP95": 1.8212,
-          "frozenP95": 0.8738,
-          "pairedRatioP50": 0.4856,
-          "frozenP50VsMutablePct": -50.8,
+          "mutableP50": 0.3747,
+          "frozenP50": 0.0769,
+          "mutableP95": 0.423,
+          "frozenP95": 0.1159,
+          "pairedRatioP50": 0.2056,
+          "frozenP50VsMutablePct": -79.5,
           "belowSearchFloor": false
         }
       ],
@@ -1704,26 +1705,26 @@
         "exact": {
           "term": "alpha",
           "L0": {
-            "mutableP50": 0.0001,
+            "mutableP50": 0,
             "mutableP95": 0.0001,
-            "frozenP50": 0.0004,
-            "frozenP95": 0.0004,
-            "pairedRatioP50": 3.9594,
-            "frozenP50VsMutablePct": 300,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0002,
+            "pairedRatioP50": 2.836,
+            "frozenP50VsMutablePct": null,
             "batchSize": 3
           },
           "L1": {
-            "frozenP50": 0.3007,
-            "frozenP95": 0.5774,
+            "frozenP50": 0.0773,
+            "frozenP95": 0.1122,
             "batchSize": 3
           },
           "L2": {
-            "mutableP50": 1.3941,
-            "mutableP95": 1.7901,
-            "frozenP50": 0.7098,
-            "frozenP95": 1.0902,
-            "pairedRatioP50": 0.5134,
-            "frozenP50VsMutablePct": -49.1,
+            "mutableP50": 0.3672,
+            "mutableP95": 0.4029,
+            "frozenP50": 0.0764,
+            "frozenP95": 0.1088,
+            "pairedRatioP50": 0.2079,
+            "frozenP50VsMutablePct": -79.2,
             "batchSize": 3
           }
         }
@@ -1740,20 +1741,20 @@
       ],
       "summary": {
         "diskBinaryVsJsonSavingPct": 90.1,
-        "loadBinaryVsJsonSavingPct": 57.1,
-        "searchFrozenP50AvgGainPct": 50.8,
-        "heapFrozenVsMutableSavingPct": 94.3
+        "loadBinaryVsJsonSavingPct": 65.7,
+        "searchFrozenP50AvgGainPct": 79.5,
+        "heapFrozenVsMutableSavingPct": 94.7
       },
       "heapMb": {
         "mutable": 0.683,
-        "frozen": 0.014,
+        "frozen": 0.012,
         "mutableTotalResident": 0.683,
-        "frozenTotalResident": 0.039,
-        "frozenVsMutableSavingPct": 94.3,
-        "frozenVsMutableHeapOnlySavingPct": 98,
+        "frozenTotalResident": 0.036,
+        "frozenVsMutableSavingPct": 94.7,
+        "frozenVsMutableHeapOnlySavingPct": 98.2,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -1765,31 +1766,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 0.022,
-        "loadBinaryTotalResident": 0.047,
-        "loadBinarySteadyTotalResident": 0.05
+        "loadBinary": 0.016,
+        "loadBinaryTotalResident": 0.041,
+        "loadBinarySteadyTotalResident": 0.04
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0,
-        "frozenMadMb": 0.001,
-        "mutableTotalResidentMadMb": 0,
-        "frozenTotalResidentMadMb": 0.001
+        "mutableMadMb": 0.001,
+        "frozenMadMb": 0.005,
+        "mutableTotalResidentMadMb": 0.001,
+        "frozenTotalResidentMadMb": 0.005
       },
       "memoryMb": {
         "mutable": {
           "heapUsed": 0.683,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 0.5,
+          "rss": 0.234,
           "totalResidentApprox": 0.683
         },
         "frozen": {
-          "heapUsed": 0.014,
+          "heapUsed": 0.012,
           "external": 0.025,
           "arrayBuffers": 0.025,
-          "rss": 0,
-          "totalResidentApprox": 0.039
+          "rss": 0.031,
+          "totalResidentApprox": 0.036
         }
       }
     },
@@ -1802,32 +1803,32 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "indexing": {
-        "addAllMs": 438.8,
-        "toJSONMs": 689.97,
-        "freezeMs": 452.47,
-        "fromDocumentsMs": 331.42,
-        "jsonSerializeMs": 624.7,
-        "saveBinaryMs": 152.77,
+        "addAllMs": 110.81,
+        "toJSONMs": 72.29,
+        "freezeMs": 89.27,
+        "fromDocumentsMs": 71.97,
+        "jsonSerializeMs": 112.54,
+        "saveBinaryMs": 171.28,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
         "json": 7.003,
-        "binary": 1.867,
-        "binaryVsJsonSavingPct": 73.3
+        "binary": 1.193,
+        "binaryVsJsonSavingPct": 83
       },
       "loadMs": {
-        "json": 519.25,
-        "binary": 66.2,
-        "binaryVsJsonSavingPct": 87.3
+        "json": 108,
+        "binary": 15.91,
+        "binaryVsJsonSavingPct": 85.3
       },
       "memoryBreakdown": {
         "termCount": 101001,
@@ -1865,12 +1866,12 @@
           "query": "token42",
           "batchSize": 53,
           "searchIterations": 50,
-          "mutableP50": 0.0707,
-          "frozenP50": 0.0326,
-          "mutableP95": 0.133,
-          "frozenP95": 0.0534,
-          "pairedRatioP50": 0.4495,
-          "frozenP50VsMutablePct": -53.9,
+          "mutableP50": 0.0164,
+          "frozenP50": 0.0033,
+          "mutableP95": 0.0272,
+          "frozenP95": 0.0041,
+          "pairedRatioP50": 0.19,
+          "frozenP50VsMutablePct": -79.9,
           "belowSearchFloor": true
         }
       ],
@@ -1878,34 +1879,34 @@
         "exact": {
           "term": "token42",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0005,
-            "frozenP50": 0.0007,
-            "frozenP95": 0.0011,
-            "pairedRatioP50": 2.6715,
-            "frozenP50VsMutablePct": 133.3,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 1.3824,
+            "frozenP50VsMutablePct": 0,
             "batchSize": 53
           },
           "L1": {
-            "frozenP50": 0.0256,
-            "frozenP95": 0.0448,
+            "frozenP50": 0.0046,
+            "frozenP95": 0.007,
             "batchSize": 53
           },
           "L2": {
-            "mutableP50": 0.0711,
-            "mutableP95": 0.0996,
-            "frozenP50": 0.0303,
-            "frozenP95": 0.047,
-            "pairedRatioP50": 0.4317,
-            "frozenP50VsMutablePct": -57.4,
+            "mutableP50": 0.0163,
+            "mutableP95": 0.0181,
+            "frozenP50": 0.0031,
+            "frozenP95": 0.0037,
+            "pairedRatioP50": 0.1894,
+            "frozenP50VsMutablePct": -81,
             "batchSize": 53
           }
         }
       },
       "summary": {
-        "diskBinaryVsJsonSavingPct": 73.3,
-        "loadBinaryVsJsonSavingPct": 87.3,
-        "searchFrozenP50AvgGainPct": 53.9,
+        "diskBinaryVsJsonSavingPct": 83,
+        "loadBinaryVsJsonSavingPct": 85.3,
+        "searchFrozenP50AvgGainPct": 79.9,
         "heapFrozenVsMutableSavingPct": 95.5
       },
       "heapMb": {
@@ -1917,7 +1918,7 @@
         "frozenVsMutableHeapOnlySavingPct": 99.9,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -1929,30 +1930,30 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 0.119,
-        "loadBinaryTotalResident": 4.15,
-        "loadBinarySteadyTotalResident": 4.169
+        "loadBinary": 0.113,
+        "loadBinaryTotalResident": 4.143,
+        "loadBinarySteadyTotalResident": 4.145
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0,
-        "frozenMadMb": 0.007,
-        "mutableTotalResidentMadMb": 0,
-        "frozenTotalResidentMadMb": 0.007
+        "mutableMadMb": 0.002,
+        "frozenMadMb": 0.009,
+        "mutableTotalResidentMadMb": 0.002,
+        "frozenTotalResidentMadMb": 0.009
       },
       "memoryMb": {
         "mutable": {
           "heapUsed": 91.267,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 14.023,
+          "rss": 17.828,
           "totalResidentApprox": 91.267
         },
         "frozen": {
           "heapUsed": 0.111,
           "external": 4.03,
           "arrayBuffers": 4.03,
-          "rss": 0.156,
+          "rss": 4.031,
           "totalResidentApprox": 4.141
         }
       }
@@ -1966,32 +1967,32 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "indexing": {
-        "addAllMs": 475.82,
-        "toJSONMs": 398.95,
-        "freezeMs": 431.26,
-        "fromDocumentsMs": 401.6,
-        "jsonSerializeMs": 864.61,
-        "saveBinaryMs": 334.78,
+        "addAllMs": 117.59,
+        "toJSONMs": 72.94,
+        "freezeMs": 86.17,
+        "fromDocumentsMs": 75.96,
+        "jsonSerializeMs": 118.19,
+        "saveBinaryMs": 168.8,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
         "json": 7.575,
-        "binary": 1.973,
-        "binaryVsJsonSavingPct": 74
+        "binary": 1.298,
+        "binaryVsJsonSavingPct": 82.9
       },
       "loadMs": {
-        "json": 582.99,
-        "binary": 90.57,
-        "binaryVsJsonSavingPct": 84.5
+        "json": 122.32,
+        "binary": 19.56,
+        "binaryVsJsonSavingPct": 84
       },
       "memoryBreakdown": {
         "termCount": 101001,
@@ -2029,12 +2030,12 @@
           "query": "token42",
           "batchSize": 36,
           "searchIterations": 20,
-          "mutableP50": 0.0771,
-          "frozenP50": 0.0361,
-          "mutableP95": 0.1605,
-          "frozenP95": 0.0636,
-          "pairedRatioP50": 0.451,
-          "frozenP50VsMutablePct": -53.2,
+          "mutableP50": 0.0195,
+          "frozenP50": 0.0038,
+          "mutableP95": 0.0335,
+          "frozenP95": 0.0077,
+          "pairedRatioP50": 0.1958,
+          "frozenP50VsMutablePct": -80.5,
           "belowSearchFloor": true
         }
       ],
@@ -2042,34 +2043,34 @@
         "exact": {
           "term": "token42",
           "L0": {
-            "mutableP50": 0.0003,
-            "mutableP95": 0.0005,
-            "frozenP50": 0.0003,
-            "frozenP95": 0.0008,
-            "pairedRatioP50": 1.1773,
-            "frozenP50VsMutablePct": 0,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0002,
+            "frozenP95": 0.0003,
+            "pairedRatioP50": 2.7516,
+            "frozenP50VsMutablePct": 100,
             "batchSize": 36
           },
           "L1": {
-            "frozenP50": 0.0301,
-            "frozenP95": 0.0538,
+            "frozenP50": 0.0057,
+            "frozenP95": 0.0157,
             "batchSize": 36
           },
           "L2": {
-            "mutableP50": 0.0688,
-            "mutableP95": 0.0939,
-            "frozenP50": 0.0325,
-            "frozenP95": 0.0379,
-            "pairedRatioP50": 0.4672,
-            "frozenP50VsMutablePct": -52.8,
+            "mutableP50": 0.018,
+            "mutableP95": 0.0203,
+            "frozenP50": 0.0036,
+            "frozenP95": 0.0045,
+            "pairedRatioP50": 0.2006,
+            "frozenP50VsMutablePct": -80,
             "batchSize": 36
           }
         }
       },
       "summary": {
-        "diskBinaryVsJsonSavingPct": 74,
-        "loadBinaryVsJsonSavingPct": 84.5,
-        "searchFrozenP50AvgGainPct": 53.2,
+        "diskBinaryVsJsonSavingPct": 82.9,
+        "loadBinaryVsJsonSavingPct": 84,
+        "searchFrozenP50AvgGainPct": 80.5,
         "heapFrozenVsMutableSavingPct": 94.6
       },
       "heapMb": {
@@ -2081,7 +2082,7 @@
         "frozenVsMutableHeapOnlySavingPct": 99,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -2093,30 +2094,30 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 3.862,
-        "loadBinaryTotalResident": 7.893,
-        "loadBinarySteadyTotalResident": 11.411
+        "loadBinary": 3.852,
+        "loadBinaryTotalResident": 7.882,
+        "loadBinarySteadyTotalResident": 8.404
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0,
-        "frozenMadMb": 0.007,
-        "mutableTotalResidentMadMb": 0,
-        "frozenTotalResidentMadMb": 0.007
+        "mutableMadMb": 0.002,
+        "frozenMadMb": 0.009,
+        "mutableTotalResidentMadMb": 0.002,
+        "frozenTotalResidentMadMb": 0.009
       },
       "memoryMb": {
         "mutable": {
           "heapUsed": 91.267,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 14.172,
+          "rss": 16.391,
           "totalResidentApprox": 91.267
         },
         "frozen": {
           "heapUsed": 0.875,
           "external": 4.03,
           "arrayBuffers": 4.03,
-          "rss": 0.84,
+          "rss": 4.703,
           "totalResidentApprox": 4.905
         }
       }
@@ -2149,21 +2150,21 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "indexing": {
-        "addAllMs": 27.03,
-        "toJSONMs": 24.14,
-        "freezeMs": 58.16,
-        "fromDocumentsMs": 46.16,
-        "jsonSerializeMs": 29.61,
-        "saveBinaryMs": 6.52,
+        "addAllMs": 5.96,
+        "toJSONMs": 6.19,
+        "freezeMs": 11.74,
+        "fromDocumentsMs": 10.03,
+        "jsonSerializeMs": 8.23,
+        "saveBinaryMs": 3.07,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
@@ -2172,9 +2173,9 @@
         "binaryVsJsonSavingPct": 91.3
       },
       "loadMs": {
-        "json": 26.69,
-        "binary": 5.48,
-        "binaryVsJsonSavingPct": 79.5
+        "json": 5.23,
+        "binary": 1.15,
+        "binaryVsJsonSavingPct": 78
       },
       "memoryBreakdown": {
         "termCount": 5002,
@@ -2212,12 +2213,12 @@
           "query": "shared",
           "batchSize": 2,
           "searchIterations": 20,
-          "mutableP50": 4.1112,
-          "frozenP50": 1.6002,
-          "mutableP95": 5.6967,
-          "frozenP95": 2.4456,
-          "pairedRatioP50": 0.3689,
-          "frozenP50VsMutablePct": -61.1,
+          "mutableP50": 0.8726,
+          "frozenP50": 0.2048,
+          "mutableP95": 1.0235,
+          "frozenP95": 0.3243,
+          "pairedRatioP50": 0.236,
+          "frozenP50VsMutablePct": -76.5,
           "belowSearchFloor": false
         }
       ],
@@ -2225,46 +2226,46 @@
         "exact": {
           "term": "shared",
           "L0": {
-            "mutableP50": 0.0002,
-            "mutableP95": 0.0005,
-            "frozenP50": 0.0008,
-            "frozenP95": 0.0011,
-            "pairedRatioP50": 3.5366,
-            "frozenP50VsMutablePct": 300,
+            "mutableP50": 0,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0002,
+            "pairedRatioP50": 3.4911,
+            "frozenP50VsMutablePct": null,
             "batchSize": 2
           },
           "L1": {
-            "frozenP50": 1.1155,
-            "frozenP95": 2.0314,
+            "frozenP50": 0.2264,
+            "frozenP95": 0.282,
             "batchSize": 2
           },
           "L2": {
-            "mutableP50": 4.0101,
-            "mutableP95": 5.3206,
-            "frozenP50": 1.5143,
-            "frozenP95": 2.2234,
-            "pairedRatioP50": 0.384,
-            "frozenP50VsMutablePct": -62.2,
+            "mutableP50": 0.8646,
+            "mutableP95": 0.9888,
+            "frozenP50": 0.2043,
+            "frozenP95": 0.3149,
+            "pairedRatioP50": 0.2367,
+            "frozenP50VsMutablePct": -76.4,
             "batchSize": 2
           }
         }
       },
       "summary": {
         "diskBinaryVsJsonSavingPct": 91.3,
-        "loadBinaryVsJsonSavingPct": 79.5,
-        "searchFrozenP50AvgGainPct": 61.1,
+        "loadBinaryVsJsonSavingPct": 78,
+        "searchFrozenP50AvgGainPct": 76.5,
         "heapFrozenVsMutableSavingPct": 95.4
       },
       "heapMb": {
         "mutable": 5.161,
-        "frozen": 0.017,
+        "frozen": 0.015,
         "mutableTotalResident": 5.161,
-        "frozenTotalResident": 0.236,
+        "frozenTotalResident": 0.235,
         "frozenVsMutableSavingPct": 95.4,
         "frozenVsMutableHeapOnlySavingPct": 99.7,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -2276,31 +2277,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 0.022,
-        "loadBinaryTotalResident": 0.242,
-        "loadBinarySteadyTotalResident": 0.291
+        "loadBinary": 0.024,
+        "loadBinaryTotalResident": 0.244,
+        "loadBinarySteadyTotalResident": 0.242
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0,
-        "frozenMadMb": 0.002,
-        "mutableTotalResidentMadMb": 0,
-        "frozenTotalResidentMadMb": 0.002
+        "mutableMadMb": 0.001,
+        "frozenMadMb": 0.006,
+        "mutableTotalResidentMadMb": 0.001,
+        "frozenTotalResidentMadMb": 0.006
       },
       "memoryMb": {
         "mutable": {
           "heapUsed": 5.161,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 4,
+          "rss": 0.859,
           "totalResidentApprox": 5.161
         },
         "frozen": {
-          "heapUsed": 0.017,
+          "heapUsed": 0.015,
           "external": 0.22,
           "arrayBuffers": 0.22,
-          "rss": 0,
-          "totalResidentApprox": 0.236
+          "rss": 0.156,
+          "totalResidentApprox": 0.235
         }
       }
     },
@@ -2313,38 +2314,38 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "summary": {
-        "diskBinaryVsJsonSavingPct": 77.2,
-        "loadBinaryVsJsonSavingPct": 84.8,
-        "searchFrozenP50AvgGainPct": 67.6,
-        "heapFrozenVsMutableSavingPct": 95.9
+        "diskBinaryVsJsonSavingPct": 82.6,
+        "loadBinaryVsJsonSavingPct": 83.7,
+        "searchFrozenP50AvgGainPct": 82.6,
+        "heapFrozenVsMutableSavingPct": 76.6
       },
       "indexing": {
-        "addAllMs": 289.44,
-        "fromDocumentsMs": 220.59,
-        "toJSONMs": 370.99,
-        "freezeMs": 290.68,
-        "jsonSerializeMs": 428.05,
-        "saveBinaryMs": 81.91,
+        "addAllMs": 71.96,
+        "fromDocumentsMs": 48.27,
+        "toJSONMs": 41.22,
+        "freezeMs": 58.25,
+        "jsonSerializeMs": 65.91,
+        "saveBinaryMs": 80.94,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
         "json": 5.165,
-        "binary": 1.176,
-        "binaryVsJsonSavingPct": 77.2
+        "binary": 0.899,
+        "binaryVsJsonSavingPct": 82.6
       },
       "loadMs": {
-        "json": 336,
-        "binary": 50.96,
-        "binaryVsJsonSavingPct": 84.8
+        "json": 80.05,
+        "binary": 13.07,
+        "binaryVsJsonSavingPct": 83.7
       },
       "search": [
         {
@@ -2352,12 +2353,12 @@
           "query": "alpha",
           "batchSize": 1,
           "searchIterations": 20,
-          "mutableP50": 67.0042,
-          "frozenP50": 21.7228,
-          "mutableP95": 84.4306,
-          "frozenP95": 25.0779,
-          "pairedRatioP50": 0.3257,
-          "frozenP50VsMutablePct": -67.6,
+          "mutableP50": 18.0195,
+          "frozenP50": 3.132,
+          "mutableP95": 41.6313,
+          "frozenP95": 6.5745,
+          "pairedRatioP50": 0.1795,
+          "frozenP50VsMutablePct": -82.6,
           "belowSearchFloor": false
         }
       ],
@@ -2365,26 +2366,26 @@
         "exact": {
           "term": "alpha",
           "L0": {
-            "mutableP50": 0.0002,
-            "mutableP95": 0.0005,
-            "frozenP50": 0.0007,
-            "frozenP95": 0.0009,
-            "pairedRatioP50": 3.0453,
-            "frozenP50VsMutablePct": 189.7,
+            "mutableP50": 0.0001,
+            "mutableP95": 0.0002,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0002,
+            "pairedRatioP50": 2.4941,
+            "frozenP50VsMutablePct": 100,
             "batchSize": 1
           },
           "L1": {
-            "frozenP50": 13.807,
-            "frozenP95": 33.2188,
+            "frozenP50": 5.6797,
+            "frozenP95": 6.4851,
             "batchSize": 1
           },
           "L2": {
-            "mutableP50": 71.1516,
-            "mutableP95": 85.6347,
-            "frozenP50": 23.2982,
-            "frozenP95": 26.7552,
-            "pairedRatioP50": 0.331,
-            "frozenP50VsMutablePct": -67.3,
+            "mutableP50": 18.0573,
+            "mutableP95": 50.8233,
+            "frozenP50": 3.1866,
+            "frozenP95": 6.4806,
+            "pairedRatioP50": 0.1822,
+            "frozenP50VsMutablePct": -82.4,
             "batchSize": 1
           }
         }
@@ -2396,14 +2397,14 @@
       },
       "heapMb": {
         "mutable": 58.603,
-        "frozen": 0.077,
+        "frozen": 11.134,
         "mutableTotalResident": 58.603,
-        "frozenTotalResident": 2.39,
-        "frozenVsMutableSavingPct": 95.9,
-        "frozenVsMutableHeapOnlySavingPct": 99.9,
+        "frozenTotalResident": 13.697,
+        "frozenVsMutableSavingPct": 76.6,
+        "frozenVsMutableHeapOnlySavingPct": 81,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -2415,31 +2416,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 0.084,
-        "loadBinaryTotalResident": 2.396,
-        "loadBinarySteadyTotalResident": 2.408
+        "loadBinary": 0.095,
+        "loadBinaryTotalResident": 2.407,
+        "loadBinarySteadyTotalResident": 2.405
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0,
-        "frozenMadMb": 0.012,
-        "mutableTotalResidentMadMb": 0,
-        "frozenTotalResidentMadMb": 0.012
+        "mutableMadMb": 0.002,
+        "frozenMadMb": 0.01,
+        "mutableTotalResidentMadMb": 0.002,
+        "frozenTotalResidentMadMb": 0.01
       },
       "memoryMb": {
         "mutable": {
           "heapUsed": 58.603,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 10.668,
+          "rss": 13.579,
           "totalResidentApprox": 58.603
         },
         "frozen": {
-          "heapUsed": 0.077,
-          "external": 2.313,
-          "arrayBuffers": 2.313,
-          "rss": 0.105,
-          "totalResidentApprox": 2.39
+          "heapUsed": 11.134,
+          "external": 2.563,
+          "arrayBuffers": 2.563,
+          "rss": 3.094,
+          "totalResidentApprox": 13.697
         }
       },
       "memoryBreakdown": {
@@ -2482,38 +2483,38 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "summary": {
-        "diskBinaryVsJsonSavingPct": 74,
-        "loadBinaryVsJsonSavingPct": 84.6,
-        "searchFrozenP50AvgGainPct": 71.5,
-        "heapFrozenVsMutableSavingPct": 94.9
+        "diskBinaryVsJsonSavingPct": 84.4,
+        "loadBinaryVsJsonSavingPct": 81.5,
+        "searchFrozenP50AvgGainPct": 83.1,
+        "heapFrozenVsMutableSavingPct": 75.6
       },
       "indexing": {
-        "addAllMs": 297.74,
-        "fromDocumentsMs": 243.87,
-        "toJSONMs": 365.51,
-        "freezeMs": 301.66,
-        "jsonSerializeMs": 456.96,
-        "saveBinaryMs": 95.27,
+        "addAllMs": 75.58,
+        "fromDocumentsMs": 46.72,
+        "toJSONMs": 43.3,
+        "freezeMs": 63.28,
+        "jsonSerializeMs": 72.06,
+        "saveBinaryMs": 130.16,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
         "json": 5.165,
-        "binary": 1.345,
-        "binaryVsJsonSavingPct": 74
+        "binary": 0.804,
+        "binaryVsJsonSavingPct": 84.4
       },
       "loadMs": {
-        "json": 352.47,
-        "binary": 54.15,
-        "binaryVsJsonSavingPct": 84.6
+        "json": 79.09,
+        "binary": 14.66,
+        "binaryVsJsonSavingPct": 81.5
       },
       "search": [
         {
@@ -2521,12 +2522,12 @@
           "query": "alpha",
           "batchSize": 1,
           "searchIterations": 20,
-          "mutableP50": 72.2245,
-          "frozenP50": 20.5942,
-          "mutableP95": 94.6286,
-          "frozenP95": 30.2111,
-          "pairedRatioP50": 0.2933,
-          "frozenP50VsMutablePct": -71.5,
+          "mutableP50": 18.487,
+          "frozenP50": 3.1308,
+          "mutableP95": 48.9759,
+          "frozenP95": 29.3373,
+          "pairedRatioP50": 0.1787,
+          "frozenP50VsMutablePct": -83.1,
           "belowSearchFloor": false
         }
       ],
@@ -2534,26 +2535,26 @@
         "exact": {
           "term": "alpha",
           "L0": {
-            "mutableP50": 0.0001,
-            "mutableP95": 0.0004,
-            "frozenP50": 0.0004,
-            "frozenP95": 0.0005,
-            "pairedRatioP50": 2.8792,
-            "frozenP50VsMutablePct": 197.4,
+            "mutableP50": 0,
+            "mutableP95": 0.0001,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0002,
+            "pairedRatioP50": 2.9762,
+            "frozenP50VsMutablePct": 197.6,
             "batchSize": 1
           },
           "L1": {
-            "frozenP50": 15.8976,
-            "frozenP95": 34.6339,
+            "frozenP50": 5.5165,
+            "frozenP95": 6.8083,
             "batchSize": 1
           },
           "L2": {
-            "mutableP50": 73.8803,
-            "mutableP95": 98.879,
-            "frozenP50": 24.4585,
-            "frozenP95": 26.519,
-            "pairedRatioP50": 0.3258,
-            "frozenP50VsMutablePct": -66.9,
+            "mutableP50": 19.1977,
+            "mutableP95": 45.6198,
+            "frozenP50": 3.2929,
+            "frozenP95": 28.4585,
+            "pairedRatioP50": 0.1804,
+            "frozenP50VsMutablePct": -82.8,
             "batchSize": 1
           }
         }
@@ -2565,14 +2566,14 @@
       },
       "heapMb": {
         "mutable": 58.604,
-        "frozen": 0.076,
+        "frozen": 11.135,
         "mutableTotalResident": 58.604,
-        "frozenTotalResident": 3.013,
-        "frozenVsMutableSavingPct": 94.9,
-        "frozenVsMutableHeapOnlySavingPct": 99.9,
+        "frozenTotalResident": 14.323,
+        "frozenVsMutableSavingPct": 75.6,
+        "frozenVsMutableHeapOnlySavingPct": 81,
         "protocol": {
           "version": 4,
-          "trials": 3,
+          "trials": 7,
           "gcPasses": 3,
           "isolated": "per-scenario",
           "inProcessTrials": true,
@@ -2584,31 +2585,31 @@
             "loadBinary-steady"
           ]
         },
-        "loadBinary": 0.084,
-        "loadBinaryTotalResident": 3.022,
-        "loadBinarySteadyTotalResident": 3.039
+        "loadBinary": 0.09,
+        "loadBinaryTotalResident": 3.028,
+        "loadBinarySteadyTotalResident": 3.03
       },
       "heapSkipped": null,
       "heapStability": {
-        "mutableMadMb": 0,
-        "frozenMadMb": 0.006,
-        "mutableTotalResidentMadMb": 0,
-        "frozenTotalResidentMadMb": 0.006
+        "mutableMadMb": 0.002,
+        "frozenMadMb": 0.009,
+        "mutableTotalResidentMadMb": 0.002,
+        "frozenTotalResidentMadMb": 0.009
       },
       "memoryMb": {
         "mutable": {
           "heapUsed": 58.604,
           "external": 0,
           "arrayBuffers": 0,
-          "rss": 10.641,
+          "rss": 13.079,
           "totalResidentApprox": 58.604
         },
         "frozen": {
-          "heapUsed": 0.076,
-          "external": 2.938,
-          "arrayBuffers": 2.938,
-          "rss": 0.035,
-          "totalResidentApprox": 3.013
+          "heapUsed": 11.135,
+          "external": 3.188,
+          "arrayBuffers": 3.188,
+          "rss": 3.594,
+          "totalResidentApprox": 14.323
         }
       },
       "memoryBreakdown": {
@@ -2651,32 +2652,32 @@
       ],
       "storeFields": [],
       "benchSurfaces": [
+        "build",
         "search",
         "search-levels",
-        "build",
         "save",
         "load",
         "migrate",
         "drift"
       ],
       "indexing": {
-        "addAllMs": 206.12,
-        "toJSONMs": 192.86,
-        "freezeMs": 269.54,
-        "fromDocumentsMs": 168.68,
-        "jsonSerializeMs": 445.95,
-        "saveBinaryMs": 58.44,
+        "addAllMs": 58.18,
+        "toJSONMs": 33.61,
+        "freezeMs": 52.53,
+        "fromDocumentsMs": 41.11,
+        "jsonSerializeMs": 59.95,
+        "saveBinaryMs": 31.97,
         "binaryMagic": "MSv5"
       },
       "diskMb": {
         "json": 4.207,
-        "binary": 0.8,
-        "binaryVsJsonSavingPct": 81
+        "binary": 0.748,
+        "binaryVsJsonSavingPct": 82.2
       },
       "loadMs": {
-        "json": 276.26,
-        "binary": 32.4,
-        "binaryVsJsonSavingPct": 88.3
+        "json": 60.56,
+        "binary": 8.62,
+        "binaryVsJsonSavingPct": 85.8
       },
       "search": [
         {
@@ -2684,12 +2685,12 @@
           "query": "unique9999",
           "batchSize": 256,
           "searchIterations": 50,
-          "mutableP50": 0.0073,
-          "frozenP50": 0.0064,
-          "mutableP95": 0.0143,
-          "frozenP95": 0.0143,
-          "pairedRatioP50": 0.8706,
-          "frozenP50VsMutablePct": -12.3,
+          "mutableP50": 0.0009,
+          "frozenP50": 0.0006,
+          "mutableP95": 0.0013,
+          "frozenP95": 0.0011,
+          "pairedRatioP50": 0.7265,
+          "frozenP50VsMutablePct": -33.3,
           "belowSearchFloor": true
         }
       ],
@@ -2697,39 +2698,37 @@
         "exact": {
           "term": "unique9999",
           "L0": {
-            "mutableP50": 0.0006,
-            "mutableP95": 0.0008,
-            "frozenP50": 0.0002,
-            "frozenP95": 0.0004,
-            "pairedRatioP50": 0.4087,
-            "frozenP50VsMutablePct": -66.7,
+            "mutableP50": 0.0002,
+            "mutableP95": 0.0002,
+            "frozenP50": 0.0001,
+            "frozenP95": 0.0001,
+            "pairedRatioP50": 0.3794,
+            "frozenP50VsMutablePct": -50,
             "batchSize": 256
           },
           "L1": {
-            "frozenP50": 0.0049,
-            "frozenP95": 0.0076,
+            "frozenP50": 0.0007,
+            "frozenP95": 0.0009,
             "batchSize": 256
           },
           "L2": {
-            "mutableP50": 0.0049,
-            "mutableP95": 0.0091,
-            "frozenP50": 0.0034,
-            "frozenP95": 0.0059,
-            "pairedRatioP50": 0.7071,
-            "frozenP50VsMutablePct": -30.6,
+            "mutableP50": 0.0007,
+            "mutableP95": 0.0008,
+            "frozenP50": 0.0006,
+            "frozenP95": 0.0006,
+            "pairedRatioP50": 0.814,
+            "frozenP50VsMutablePct": -14.3,
             "batchSize": 256
           }
         }
       },
       "summary": {
-        "diskBinaryVsJsonSavingPct": 81,
-        "loadBinaryVsJsonSavingPct": 88.3,
-        "searchFrozenP50AvgGainPct": 12.3
+        "diskBinaryVsJsonSavingPct": 82.2,
+        "loadBinaryVsJsonSavingPct": 85.8,
+        "searchFrozenP50AvgGainPct": 33.3
       },
       "heapSkipped": "not-in-allowlist"
     }
   ],
-  "baselineCommit": "1340b95ff9d93b3415ef8e99a8470a3ea9bcd875",
-  "promotedFrom": "latest.json",
-  "promotedAt": "2026-10-29T16:35:04.462Z"
+  "baselineCommit": "f3638bae20fdb34ea3b41718f33c3045253f6c19"
 }

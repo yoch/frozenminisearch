@@ -34,12 +34,12 @@ The package does this:
   - if `bun build --compile --no-aot`, plain `bun build --target=bun` or the Bun runtime (`import.meta.resolve`, `require.resolve`) resolves anything but `dist/es` and `dist/cjs`, or if `bun --aot` resolves anything but `index.aot.ts`;
   - if an executable's results differ from the same consumer under Bun JIT, bit for bit, across `fromDocuments`, the builder, `fromAsyncIterable`, `fromJSON` and every binary compression.
 
-  On a Bun without `--aot` it skips the AOT builds with a warning (an annotation in GitHub Actions), but still checks the JIT resolution and compares the plain `--compile` consumers with Bun JIT. `REQUIRE_AOT=1`, which `prepublishOnly` sets, turns that case into a failure so that a release cannot skip the AOT checks. CI runs it on Bun `latest` and `canary`; a failure on `canary` is reported without blocking the merge. `prepublishOnly` runs it before every release.
-- `make build` needs Bun on `PATH` (as `make lint` already does) and fails with a message otherwise. `scripts/verify-npm-pack.cjs` also checks that the `"aot"` target carries the generated header, so a release cannot ship without it or with a hand-edited file. The header records the Bun that generated it: the CI `test` job uses `canary` until `bun lint` is in a stable release, then that release should be pinned, which also pins the AOT source.
+  On a Bun without `--aot` it skips the AOT builds with a warning (an annotation in GitHub Actions), but still checks the JIT resolution and compares the plain `--compile` consumers with Bun JIT. `REQUIRE_AOT=1`, which `prepublishOnly` sets, turns that case into a failure so that a release cannot skip the AOT checks. CI runs it with `REQUIRE_AOT=1` on Bun `1.5.x` (required) and `latest` (reported without blocking the merge). `prepublishOnly` runs it before every release.
+- `make build` needs Bun on `PATH` (as `make lint` already does) and fails with a message otherwise. `scripts/verify-npm-pack.cjs` also checks that the `"aot"` target carries the generated header, so a release cannot ship without it or with a hand-edited file. The header records the Bun that generated it: the CI `test` job pins Bun `1.5.x`, which also pins the AOT source.
 
 ### Using the library from another project
 
-Install the package as usual. Under default conditions, only Bun's `--aot` modes select the AOT source: `bun build --compile --aot` (or its short form `bun compile`), `bun --aot <script>`, and `bun test --aot` (passing `--conditions=aot` explicitly to an ordinary Bun run — or both `--conditions=bun` and `--conditions=aot` to Node — also resolves the TypeScript AOT entry). Bun `1.4.5`, the latest stable release on November 27, has no `--aot` (CI's `latest` leg then checks only JIT resolution, with a warning); a consumer needs a canary or the first stable release that ships it.
+Install the package as usual. Under default conditions, only Bun's `--aot` modes select the AOT source: `bun build --compile --aot` (or its short form `bun compile`), `bun --aot <script>`, and `bun test --aot` (passing `--conditions=aot` explicitly to an ordinary Bun run — or both `--conditions=bun` and `--conditions=aot` to Node — also resolves the TypeScript AOT entry). A consumer needs Bun 1.5.0 or newer: earlier stable releases have no `--aot`, and `make test-aot` then checks only the JIT resolution, with a warning.
 
 
 | Consumer | Resolves |
@@ -377,5 +377,5 @@ Earlier re-tests:
 
 ## Caveats
 
-- Bun canary feature, flags may change.
+- `--aot` is still marked experimental in Bun 1.5: flags may change between releases.
 - Single corpus, single machine.

@@ -88,7 +88,7 @@ benchmarks/dist/packedRadixTree.cjs: $(PACKED_SOURCES)
 test:
 	$(RUN) vitest run src/ dev/parity/
 
-# Experimental: same scope as `test`, on Bun's runner (needs Bun canary).
+# Experimental: same scope as `test`, on Bun's runner.
 # Bun reads neither `parallel` nor `timeout` from bunfig.toml (oven-sh/bun#38728).
 test-bun:
 	bun test --parallel --timeout=30000 ./src ./dev/parity

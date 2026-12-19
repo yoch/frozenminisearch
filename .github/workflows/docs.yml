@@ -63,7 +63,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           # make build emits dist/aot/index.aot.ts with `bun build --library`.
-          bun-version: canary
+          bun-version: '1.5.x'
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm docs:build
@@ -105,7 +105,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           # make build emits dist/aot/index.aot.ts with `bun build --library`.
-          bun-version: canary
+          bun-version: '1.5.x'
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - name: Set docs version

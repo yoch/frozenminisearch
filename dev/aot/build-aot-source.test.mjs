@@ -8,9 +8,9 @@ import test from 'node:test'
 const require = createRequire(import.meta.url)
 const { buildAotSource } = require('../../scripts/build-aot-source.cjs')
 
-const HEADER_RE = /^\/\/ Generated from src\/index\.ts by `bun (?:build|compile) --library` \(Bun \d+\.\d+\.\d+[^)]*\)\. Do not edit\.$/
+const HEADER_RE = /^\/\/ Generated from src\/index\.ts by `bun build --library` \(Bun \d+\.\d+\.\d+[^)]*\)\. Do not edit\.$/
 
-function makeMockBun (dir, { revision, buildHelp = '', compileHelp = '', onRun }) {
+function makeMockBun (dir, { revision, buildHelp = '', onRun }) {
   const logFile = join(dir, 'invocations.log')
   const binPath = join(dir, 'mock-bun')
   const script = `#!/usr/bin/env node
@@ -24,10 +24,6 @@ if (args[0] === '--revision') {
 }
 if (args[0] === 'build' && args[1] === '--help') {
   console.log(${JSON.stringify(buildHelp)})
-  process.exit(0)
-}
-if (args[0] === 'compile' && args[1] === '--help') {
-  console.log(${JSON.stringify(compileHelp)})
   process.exit(0)
 }
 const outIdx = args.indexOf('--outdir')
@@ -49,10 +45,9 @@ test('buildAotSource uses `bun build --library` when supported (Bun 1.5+)', () =
   const dir = mkdtempSync(join(tmpdir(), 'fms-aot-test-build-'))
   try {
     const mock = makeMockBun(dir, {
-      revision: '1.5.0-canary.1+83f125802',
+      revision: '1.5.0+9749a871a',
       buildHelp: '  --library   Build a package to publish',
-      compileHelp: '  --no-aot    Bundle JS',
-      onRun: (args, outDir, { writeFileSync, join }) => {
+            onRun: (args, outDir, { writeFileSync, join }) => {
         if (args[0] !== 'build' || !args.includes('--library')) process.exit(2)
         writeFileSync(join(outDir, 'index.aot.ts'), 'export class FrozenMiniSearch {}\n')
       },
@@ -61,36 +56,11 @@ test('buildAotSource uses `bun build --library` when supported (Bun 1.5+)', () =
     assert.equal(ok, true)
     const content = readFileSync(join(dir, 'dist', 'aot', 'index.aot.ts'), 'utf8')
     const header = content.split('\n', 1)[0]
-    assert.equal(header, '// Generated from src/index.ts by `bun build --library` (Bun 1.5.0-canary.1+83f125802). Do not edit.')
+    assert.equal(header, '// Generated from src/index.ts by `bun build --library` (Bun 1.5.0+9749a871a). Do not edit.')
     assert.match(header, HEADER_RE)
     assert.equal(existsSync(join(dir, 'dist', 'aot', 'index.require.cjs')), true)
     const calls = mock.readLog()
-    assert.equal(calls.some((c) => c[0] === 'compile'), false)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('buildAotSource falls back to `bun compile --no-script --library` on Bun 1.4.x canaries', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fms-aot-test-compile-'))
-  try {
-    const mock = makeMockBun(dir, {
-      revision: '1.4.6-canary.1+d82a8a7b9',
-      buildHelp: '  --compile   Generate executable',
-      compileHelp: '  --library   Build a package to publish',
-      onRun: (args, outDir, { writeFileSync, join }) => {
-        if (args[0] !== 'compile' || !args.includes('--no-script') || !args.includes('--library')) {
-          process.exit(2)
-        }
-        writeFileSync(join(outDir, 'index.aot.ts'), 'export class FrozenMiniSearch {}\n')
-      },
-    })
-    const ok = buildAotSource({ root: dir, bun: mock.binPath })
-    assert.equal(ok, true)
-    const header = readFileSync(join(dir, 'dist', 'aot', 'index.aot.ts'), 'utf8').split('\n', 1)[0]
-    assert.equal(header, '// Generated from src/index.ts by `bun compile --library` (Bun 1.4.6-canary.1+d82a8a7b9). Do not edit.')
-    assert.match(header, HEADER_RE)
-    assert.equal(existsSync(join(dir, 'dist', 'aot', 'index.require.cjs')), true)
+    assert.equal(calls.every((c) => c[0] === '--revision' || c[0] === 'build'), true)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -102,7 +72,6 @@ test('buildAotSource fails cleanly when Bun lacks --library (e.g. Bun 1.4.5 stab
     const mock = makeMockBun(dir, {
       revision: '1.4.5+a7733435c',
       buildHelp: '  --compile   Generate executable',
-      compileHelp: 'error: unknown command',
       onRun: () => process.exit(99),
     })
     const ok = buildAotSource({ root: dir, bun: mock.binPath })
@@ -117,10 +86,9 @@ test('buildAotSource fails without fallback when `bun build --library` fails com
   const dir = mkdtempSync(join(tmpdir(), 'fms-aot-test-fail-'))
   try {
     const mock = makeMockBun(dir, {
-      revision: '1.5.0-canary.1+83f125802',
+      revision: '1.5.0+9749a871a',
       buildHelp: '  --library   Build a package to publish',
-      compileHelp: '  --library   Legacy',
-      onRun: () => {
+            onRun: () => {
         process.stderr.write('simulated TS2322 compilation error\n')
         process.exit(1)
       },
@@ -128,9 +96,8 @@ test('buildAotSource fails without fallback when `bun build --library` fails com
     const ok = buildAotSource({ root: dir, bun: mock.binPath })
     assert.equal(ok, false)
     assert.equal(existsSync(join(dir, 'dist', 'aot', 'index.aot.ts')), false)
-    // Must not fall back to `bun compile` after a real compilation error.
     const calls = mock.readLog()
-    assert.equal(calls.some((c) => c[0] === 'compile'), false)
+    assert.equal(calls.every((c) => c[0] === '--revision' || c[0] === 'build'), true)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
